@@ -46,6 +46,12 @@
   </div>
 </div>
 
+{% if payment_requests %}
+<section class="panel" aria-labelledby="payments-heading">
+  <h2 id="payments-heading">Payments</h2>
+  {% include "includes/payment_rows.html" with payments=payment_requests %}
+</section>
+{% endif %}
 <section class="panel" aria-labelledby="history-heading">
   <h2 id="history-heading">History</h2>
   <ul class="history">

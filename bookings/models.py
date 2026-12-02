@@ -538,6 +538,12 @@ class VenueSettings(models.Model):
             "dietary needs, and catering arrangements."
         )
     )
+    online_ordering_url = models.URLField(
+        "online ordering link",
+        blank=True,
+        help_text="Optional. The restaurant's own online ordering page (for example on Toast). "
+        "When set, the catering page links to it.",
+    )
     automated_email_enabled = models.BooleanField(default=False)
     automated_sms_enabled = models.BooleanField(default=False)
     reminder_days = models.PositiveSmallIntegerField(
@@ -681,6 +687,12 @@ class MenuUpload(models.Model):
     content_type = models.CharField(max_length=60, editable=False)
     size = models.PositiveIntegerField(editable=False, default=0)
     data = models.BinaryField(editable=False)
+
+    class Source(models.TextChoices):
+        FILE = "file", "Uploaded file"
+        TOAST = "toast", "Imported from Toast"
+
+    source = models.CharField(max_length=10, choices=Source, default=Source.FILE, editable=False)
     status = models.CharField(
         max_length=10, choices=Status, default=Status.UPLOADED, editable=False
     )
@@ -1022,3 +1034,98 @@ class ScheduledNotification(models.Model):
 
     def __str__(self):
         return f"{self.kind} / {self.channel}: {self.status}"
+
+
+class PaymentRequest(models.Model):
+    """
+    An amount the venue asks a customer to pay: a deposit, a balance, or a catering order.
+    Staff add these in the admin. When online payments are switched on, the customer pays on
+    the payment provider's own hosted page; card details never reach this site. The id is
+    also the private payment link, so guests without an account can pay from their email.
+    """
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Waiting for payment"
+        PAID = "paid", "Paid"
+        CANCELLED = "cancelled", "Cancelled"
+
+    MIN_AMOUNT = Decimal("0.50")  # the smallest card charge the processor accepts in USD
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    booking = models.ForeignKey(
+        Booking, null=True, blank=True, on_delete=models.CASCADE, related_name="payment_requests"
+    )
+    catering_order = models.ForeignKey(
+        CateringOrder,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="payment_requests",
+    )
+    description = models.CharField(
+        "what it is for", max_length=120, help_text="Shown to the customer, e.g. Deposit."
+    )
+    amount = models.DecimalField(
+        "amount (USD)",
+        max_digits=9,
+        decimal_places=2,
+        validators=[MinValueValidator(MIN_AMOUNT), MaxValueValidator(Decimal("99999.99"))],
+    )
+    due_date = models.DateField("due by", null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status, default=Status.OPEN)
+    paid_at = models.DateTimeField("paid", null=True, blank=True)
+    paid_online = models.BooleanField(default=False, editable=False)
+    checkout_session_id = models.CharField(max_length=255, blank=True, editable=False)
+    payment_reference = models.CharField(
+        "payment reference",
+        max_length=255,
+        blank=True,
+        editable=False,
+        help_text="The payment processor's reference for this payment.",
+    )
+    created_at = models.DateTimeField("requested", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.description}: ${self.amount:,.2f}"
+
+    def clean(self):
+        super().clean()
+        if not self.booking_id and not self.catering_order_id:
+            raise ValidationError("Choose the event or the catering order this payment is for.")
+
+    @property
+    def amount_display(self) -> str:
+        return f"${self.amount:,.2f}"
+
+    @property
+    def amount_cents(self) -> int:
+        return int((self.amount * 100).quantize(Decimal("1")))
+
+    @property
+    def is_open(self) -> bool:
+        return self.status == self.Status.OPEN
+
+    @property
+    def customer(self) -> tuple[str, str]:
+        """The name and email to write to about this payment."""
+        source = self.booking or self.catering_order
+        owner = source.owner if source else None
+        email = (owner.email if owner and owner.email else "") or (source.email if source else "")
+        name = (owner.first_name if owner else "") or (source.name if source else "")
+        return name, email
+
+    @property
+    def owner(self):
+        source = self.booking or self.catering_order
+        return source.owner if source else None
+
+    @property
+    def event_label(self) -> str:
+        if self.booking_id:
+            return f"{self.booking.get_event_type_display()}, {self.booking.when}"
+        if self.catering_order_id:
+            return f"Catering for {self.catering_order.event_date:%A, %B %-d, %Y}"
+        return ""

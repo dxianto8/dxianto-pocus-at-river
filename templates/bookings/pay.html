@@ -1,0 +1,29 @@
+{% extends layout_template %}
+{% block title %}{% if payment.status == "paid" %}Receipt{% else %}Payment{% endif %} | Pocus at River{% endblock %}
+{% block content %}
+<section class="{% if not user.is_authenticated %}wrap section {% endif %}confirmation pay">
+  <h1>{% if payment.status == "paid" %}Payment received{% elif payment.status == "cancelled" %}Payment no longer needed{% else %}{{ payment.description }}{% endif %}</h1>
+  <p class="lede"><strong>{{ payment.amount_display }}</strong>{% if payment.status == "paid" %} for {{ payment.description }}, paid {{ payment.paid_at|date:"F j, Y" }}.{% elif payment.due_date and payment.status == "open" %}, due by {{ payment.due_date|date:"F j, Y" }}.{% else %}.{% endif %}</p>
+  {% if payment.event_label %}<p class="muted">{{ payment.event_label }}</p>{% endif %}
+
+  {% if error %}<p class="notice notice--error" role="alert">{{ error }}</p>{% endif %}
+  {% if cancelled and payment.status == "open" %}<p class="notice" role="status">The payment was not completed. You can try again whenever you are ready.</p>{% endif %}
+
+  {% if payment.status == "paid" %}
+    <p>Thank you. {% if payment.paid_online %}A receipt has been emailed to you.{% endif %}</p>
+  {% elif payment.status == "cancelled" %}
+    <p>The venue team cancelled this request, so there is nothing to pay. Questions? <a href="mailto:{{ venue.contact_email }}">Email the venue</a>.</p>
+  {% elif returned %}
+    <p class="notice" role="status">We are confirming your payment. This page updates in a moment; refresh it if it does not.</p>
+  {% elif online %}
+    <form method="post">{% csrf_token %}
+      <p class="actions"><button class="button" type="submit">Pay {{ payment.amount_display }} securely</button></p>
+    </form>
+    <p class="small muted">You enter your card on our payment processor's secure page. Card details never reach the venue.</p>
+  {% else %}
+    <p>Online payment is not switched on yet. The venue team will send you an invoice with how to pay.</p>
+  {% endif %}
+
+  <p class="actions">{% if user.is_authenticated %}<a class="button button--quiet" href="{% url 'accounts:payments' %}">All payments</a>{% endif %}<a href="mailto:{{ venue.contact_email }}">Questions? Email the venue</a></p>
+</section>
+{% endblock %}

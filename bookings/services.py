@@ -283,3 +283,94 @@ def notify_catering_order(order, request=None) -> None:
         ),
         order.email,
     )
+
+
+# Payments ---------------------------------------------------------------------------------------
+
+
+def _payment_link(payment, request=None) -> str:
+    path = reverse("pay", args=[payment.pk])
+    return request.build_absolute_uri(path) if request else f"{settings.SITE_URL}{path}"
+
+
+def _payment_wants_email(payment) -> bool:
+    owner = payment.owner
+    return not (owner is not None and not profile_for(owner).email_updates)
+
+
+def payment_requested(payment, request=None) -> None:
+    """Tell the customer what is due and how to pay it."""
+    from . import payments
+
+    venue = _venue()
+    name, to = payment.customer
+    if payment.booking_id:
+        log(payment.booking, f"The venue asked for a payment: {payment}."[:200])
+    if not to or not _payment_wants_email(payment):
+        return
+    due = f" by {payment.due_date:%B %-d, %Y}" if payment.due_date else ""
+    how = (
+        f"Pay securely online: {_payment_link(payment, request)}"
+        if payments.is_configured()
+        else "The venue team will send you an invoice with how to pay."
+    )
+    _send(
+        f"Payment due: {payment.description} | {venue.name}",
+        "\n\n".join(
+            filter(
+                None,
+                [
+                    f"Hello {name}," if name else "Hello,",
+                    f"{payment.description}: {payment.amount_display}{due}.",
+                    payment.event_label,
+                    how,
+                    f"Questions? Reply to {venue.contact_email}.",
+                    venue.name,
+                ],
+            )
+        ),
+        to,
+    )
+
+
+def payment_received(payment, request=None) -> None:
+    """A receipt for the customer, and a note for the venue."""
+    venue = _venue()
+    name, to = payment.customer
+    if payment.booking_id:
+        log(payment.booking, f"Payment received: {payment}."[:200])
+    _send(
+        f"Payment received: {payment.description}, {payment.amount_display}",
+        "\n\n".join(
+            filter(
+                None,
+                [
+                    f"{name or 'A customer'} paid {payment.amount_display} online "
+                    f"for {payment.description}.",
+                    payment.event_label,
+                    f"Payment reference: {payment.payment_reference}"
+                    if payment.payment_reference
+                    else "",
+                ],
+            )
+        ),
+        venue.contact_email,
+    )
+    if not to or not _payment_wants_email(payment):
+        return
+    _send(
+        f"Receipt: {payment.description} | {venue.name}",
+        "\n\n".join(
+            filter(
+                None,
+                [
+                    f"Hello {name}," if name else "Hello,",
+                    f"Thank you. We received {payment.amount_display} for {payment.description}.",
+                    payment.event_label,
+                    f"Your receipt: {_payment_link(payment, request)}",
+                    venue.name,
+                ],
+            )
+        ),
+        to,
+    )

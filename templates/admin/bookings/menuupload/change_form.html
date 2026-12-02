@@ -4,6 +4,8 @@
   {% if original %}
     {% if original.status == "published" %}
       <p class="help">These items are on the catering menu. Edit them below and choose Save to update the menu.</p>
+    {% elif original.status == "read" and original.source == "toast" %}
+      <p class="help">These items were imported from the restaurant's Toast menu. Check each one (especially prices; items Toast prices by size or time of day show as quoted), then choose <strong>Publish to the catering menu</strong>. Publishing replaces the menu that is live now.</p>
     {% elif original.status == "read" %}
       <p class="help">Claude read the menu into the items below. Check each one against the file (especially prices), fix anything that is wrong, then choose <strong>Publish to the catering menu</strong>. Publishing replaces the menu that is live now.</p>
     {% elif original.status == "failed" %}
@@ -18,7 +20,7 @@
   {{ block.super }}
   {% if original %}
     <div class="submit-row">
-      {% if original.status != "published" %}<input type="submit" name="_read_again" value="Read again with AI" formnovalidate>{% endif %}
+      {% if original.status != "published" %}<input type="submit" name="_read_again" value="{% if original.source == 'toast' %}Import from Toast again{% else %}Read again with AI{% endif %}" formnovalidate>{% endif %}
       <input type="submit" name="_publish" value="{% if original.status == 'published' %}Save and update the catering menu{% else %}Publish to the catering menu{% endif %}" class="default">
     </div>
   {% endif %}

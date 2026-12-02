@@ -303,8 +303,10 @@ When you're ready to move `pocusatriver.com` off Wix:
 
 The current `main` includes appointment requests, admin-published catering menus and recent
 stories, dated package offers, configurable event types/questions and start/end times, loyalty
-credits/rewards, private post-event feedback, and SendGrid/Twilio messaging support. Stripe and
-Toast checkout remain **Not available yet**. No payments are taken.
+credits/rewards, private post-event feedback, SendGrid/Twilio messaging support, online
+payments through Stripe Checkout, and a Toast menu import. Payments and the Toast import switch
+on when their keys are set; until then payments are by invoice. See
+[docs/venue-services.md](docs/venue-services.md#online-payments-stripe) for the setup steps.
 
 See [docs/venue-services.md](docs/venue-services.md) for configuration, privacy rules, scheduler
 setup, provider environment variables, and activation steps. Reminder sending and loyalty start

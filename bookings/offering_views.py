@@ -258,4 +258,21 @@ def feedback(request, pk):
 @login_required
 @require_GET
 def payments(request):
-    return render(request, "accounts/payments.html")
+    from django.db.models import Q
+
+    from . import payments as online
+    from .models import PaymentRequest
+
+    requests_for_me = (
+        PaymentRequest.objects.filter(
+            Q(booking__owner=request.user) | Q(catering_order__owner=request.user)
+        )
+        .exclude(status=PaymentRequest.Status.CANCELLED)
+        .select_related("booking", "catering_order")
+        .order_by("status", "due_date", "-created_at")
+    )
+    return render(
+        request,
+        "accounts/payments.html",
+        {"payment_requests": requests_for_me, "online": online.is_configured()},
+    )

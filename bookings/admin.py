@@ -16,7 +16,7 @@ from django.utils.html import format_html
 from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
-from . import menu_reader, services
+from . import menu_reader, payments, services, toast
 from .calendar import add_months, month_dates
 from .models import (
     HALVES,
@@ -37,6 +37,7 @@ from .models import (
     MenuUpload,
     Message,
     PackageOffer,
+    PaymentRequest,
     RecentEvent,
     RewardRedemption,
     ScheduledNotification,
@@ -187,6 +188,49 @@ class CateringOrderInline(admin.TabularInline):
         return False
 
 
+class PaymentRequestInline(admin.TabularInline):
+    """Ask the customer for a payment. Adding a row emails them the amount and how to pay."""
+
+    model = PaymentRequest
+    fk_name = "booking"
+    extra = 0
+    fields = ["description", "amount", "due_date", "status", "paid_at", "link"]
+    readonly_fields = ["paid_at", "link"]
+    verbose_name = "payment request"
+    verbose_name_plural = "Payments (add a row to ask the customer to pay; they get an email)"
+
+    @admin.display(description="Payment link")
+    def link(self, payment):
+        if payment.pk is None or payment._state.adding:
+            return "-"
+        return format_html(
+            '<a href="{0}" target="_blank" rel="noopener">{0}</a>', payments.payment_url(payment)
+        )
+
+
+class CateringPaymentInline(PaymentRequestInline):
+    fk_name = "catering_order"
+
+
+def save_payment_requests(request, formset) -> bool:
+    """Save payment rows from an inline: new ones email the customer, manual "Paid" gets a date."""
+    if formset.model is not PaymentRequest:
+        return False
+    for payment in formset.save(commit=False):
+        adding = payment._state.adding
+        if payment.status == PaymentRequest.Status.PAID and payment.paid_at is None:
+            payment.paid_at = timezone.now()
+        if payment.status != PaymentRequest.Status.PAID:
+            payment.paid_at = None
+        payment.save()
+        if adding and payment.status == PaymentRequest.Status.OPEN:
+            services.payment_requested(payment, request)
+    for removed in formset.deleted_objects:
+        removed.delete()
+    formset.save_m2m()
+    return True
+
+
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
     form = EventTypeAdminForm
@@ -196,6 +240,7 @@ class BookingAdmin(admin.ModelAdmin):
         ChecklistInline,
         ScheduleInline,
         CateringOrderInline,
+        PaymentRequestInline,
         ActivityInline,
     ]
     autocomplete_fields = ["owner", "package"]
@@ -289,6 +334,8 @@ class BookingAdmin(admin.ModelAdmin):
 
     def save_formset(self, request, form, formset, change):
         booking = form.instance
+        if save_payment_requests(request, formset):
+            return
         for instance in formset.save(commit=False):
             adding = instance._state.adding
             if isinstance(instance, Message) and adding:
@@ -520,7 +567,10 @@ class VenueSettingsAdmin(admin.ModelAdmin):
                 ),
             },
         ),
-        ("Visits and catering", {"fields": ["walkthrough_intro", "catering_intro"]}),
+        (
+            "Visits and catering",
+            {"fields": ["walkthrough_intro", "catering_intro", "online_ordering_url"]},
+        ),
         (
             "Email, texting, and feedback",
             {
@@ -705,6 +755,28 @@ class MenuUploadAdmin(admin.ModelAdmin):
         "published_at",
     ]
     change_form_template = "admin/bookings/menuupload/change_form.html"
+    change_list_template = "admin/bookings/menuupload/change_list.html"
+
+    def changelist_view(self, request, extra_context=None):
+        extra = {"toast_ready": toast.is_configured(), **(extra_context or {})}
+        return super().changelist_view(request, extra)
+
+    def import_toast_view(self, request: HttpRequest) -> HttpResponse:
+        if request.method != "POST" or not self.has_add_permission(request):
+            raise PermissionDenied
+        try:
+            upload = toast.import_menu(user=request.user)
+        except toast.ToastError as error:
+            self.message_user(request, str(error), messages.ERROR)
+            return HttpResponseRedirect(reverse("admin:bookings_menuupload_changelist"))
+        count = upload.items.count()
+        self.message_user(
+            request,
+            f"Imported {count} item{'s' if count != 1 else ''} from Toast. Check them below, "
+            "especially prices, then choose Publish to the catering menu.",
+            messages.SUCCESS,
+        )
+        return HttpResponseRedirect(reverse("admin:bookings_menuupload_change", args=[upload.pk]))
 
     def get_fieldsets(self, request, obj=None):
         if obj is None:
@@ -751,7 +823,12 @@ class MenuUploadAdmin(admin.ModelAdmin):
                 "<uuid:pk>/file/",
                 self.admin_site.admin_view(self.file_view),
                 name="bookings_menuupload_file",
-            )
+            ),
+            path(
+                "import-toast/",
+                self.admin_site.admin_view(self.import_toast_view),
+                name="bookings_menuupload_import_toast",
+            ),
         ] + super().get_urls()
 
     def file_view(self, request: HttpRequest, pk) -> HttpResponse:
@@ -778,6 +855,16 @@ class MenuUploadAdmin(admin.ModelAdmin):
                 "This menu is live. To read it again, upload the file as a new menu.",
                 messages.WARNING,
             )
+            return
+        if upload.source == MenuUpload.Source.TOAST:
+            try:
+                toast.import_menu(upload=upload)
+            except toast.ToastError as error:
+                self.message_user(request, str(error), messages.ERROR)
+            else:
+                self.message_user(
+                    request, "Imported the Toast menu again. Check the items.", messages.SUCCESS
+                )
             return
         try:
             count = menu_reader.read_upload(upload)
@@ -838,8 +925,13 @@ class CateringOrderAdmin(admin.ModelAdmin):
     search_fields = ["name", "email", "phone", "notes"]
     date_hierarchy = "event_date"
     autocomplete_fields = ["booking", "owner"]
-    inlines = [CateringOrderLineInline]
+    inlines = [CateringOrderLineInline, CateringPaymentInline]
     readonly_fields = ["created_at", "total", "has_unpriced_items"]
+
+    def save_formset(self, request, form, formset, change):
+        if not save_payment_requests(request, formset):
+            super().save_formset(request, form, formset, change)
+
     fieldsets = [
         (None, {"fields": ["status", "booking", "owner", "created_at"]}),
         ("Contact", {"fields": ["name", "email", "phone"]}),
@@ -849,7 +941,7 @@ class CateringOrderAdmin(admin.ModelAdmin):
             {
                 "fields": ["total", "has_unpriced_items"],
                 "description": "Prices were copied from the menu when the order was placed. "
-                "No payment is taken on the site.",
+                "To take payment, add a row under Payments below.",
             },
         ),
     ]
@@ -967,3 +1059,65 @@ class ScheduledNotificationAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(PaymentRequest)
+class PaymentRequestAdmin(admin.ModelAdmin):
+    list_display = [
+        "created_at",
+        "description",
+        "amount",
+        "status",
+        "paid_at",
+        "paid_online",
+        "booking",
+        "catering_order",
+    ]
+    list_filter = ["status", "paid_online"]
+    search_fields = [
+        "description",
+        "booking__name",
+        "booking__email",
+        "catering_order__name",
+        "catering_order__email",
+        "payment_reference",
+    ]
+    autocomplete_fields = ["booking", "catering_order"]
+    readonly_fields = [
+        "paid_at",
+        "paid_online",
+        "payment_reference",
+        "checkout_session_id",
+        "created_at",
+        "link",
+    ]
+    fields = [
+        "booking",
+        "catering_order",
+        "description",
+        "amount",
+        "due_date",
+        "status",
+        "link",
+        "paid_at",
+        "paid_online",
+        "payment_reference",
+        "checkout_session_id",
+        "created_at",
+    ]
+
+    @admin.display(description="Payment link")
+    def link(self, payment):
+        if payment._state.adding:
+            return "Saved requests get a private link, emailed to the customer."
+        url = payments.payment_url(payment)
+        return format_html('<a href="{0}" target="_blank" rel="noopener">{0}</a>', url)
+
+    def save_model(self, request, obj, form, change):
+        if obj.status == PaymentRequest.Status.PAID and obj.paid_at is None:
+            obj.paid_at = timezone.now()
+        if obj.status != PaymentRequest.Status.PAID:
+            obj.paid_at = None
+        super().save_model(request, obj, form, change)
+        if not change and obj.status == PaymentRequest.Status.OPEN:
+            services.payment_requested(obj, request)

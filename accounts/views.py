@@ -14,6 +14,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from bookings import payments as online_payments
 from bookings import services
 from bookings.forms import (
     BookingEditForm,
@@ -269,6 +270,8 @@ def booking_detail(request, booking):
         tasks_done=sum(item.is_done for item in checklist),
         tasks_total=len(checklist),
         last_message=booking.messages.last(),
+        payment_requests=booking.payment_requests.exclude(status="cancelled"),
+        online=online_payments.is_configured(),
     )
 
 

@@ -1,16 +1,23 @@
 {% extends "accounts/workspace_base.html" %}
 {% block title %}Payments | Pocus at River{% endblock %}
 {% block content %}
-<section class="ws-head"><h1>Payments</h1><p>Nothing is paid on this website. The venue team sends you an invoice.</p></section>
+<section class="ws-head"><h1>Payments</h1><p>{% if online %}Pay deposits and balances securely online when the venue team asks for them, or by invoice.{% else %}Nothing is paid on this website yet. The venue team sends you an invoice.{% endif %}</p></section>
+{% if payment_requests %}
+<section class="panel" aria-labelledby="due-heading">
+  <h2 id="due-heading">Requested by the venue</h2>
+  {% include "includes/payment_rows.html" with payments=payment_requests show_event=True %}
+  {% if online %}<p class="small muted">Card details are entered on our payment processor's secure page and never stored by the venue.</p>{% endif %}
+</section>
+{% endif %}
 <div class="service-layout">
   <section class="panel">
-    <div class="panel__head"><h2>Event payments</h2><span class="chip">By invoice</span></div>
-    <p class="muted">Your proposal sets the final price, the deposit and when each payment is due. The team invoices you once you agree the proposal.</p>
+    <div class="panel__head"><h2>Event payments</h2><span class="chip">{% if online %}Online or by invoice{% else %}By invoice{% endif %}</span></div>
+    <p class="muted">Your proposal sets the final price, the deposit and when each payment is due. Once you agree it, the team asks for each payment here{% if not online %} and invoices you{% endif %}.</p>
     <p><a href="{% url 'accounts:dashboard' %}">See your events</a></p>
   </section>
   <section class="panel">
-    <div class="panel__head"><h2>Catering payments</h2><span class="chip">By invoice</span></div>
-    <p class="muted">The team confirms each catering order and adds it to your invoice, with the final price.</p>
+    <div class="panel__head"><h2>Catering payments</h2><span class="chip">{% if online %}Online or by invoice{% else %}By invoice{% endif %}</span></div>
+    <p class="muted">The team confirms each catering order, with the final price, and asks for payment{% if not online %} on your invoice{% endif %}.</p>
     <p><a href="{% url 'catering_order' %}">Order catering</a></p>
   </section>
 </div>

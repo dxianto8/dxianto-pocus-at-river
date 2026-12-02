@@ -199,3 +199,14 @@ TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM_NUMBER = os.environ.get("TWILIO_FROM_NUMBER", "")
 CRON_SECRET = os.environ.get("CRON_SECRET", "")
+
+# Online payments (Stripe Checkout). Both empty means payments are by invoice only.
+STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+
+# Toast menu import (Standard API access, menus:read). Empty means not connected.
+TOAST_CLIENT_ID = os.environ.get("TOAST_CLIENT_ID", "")
+TOAST_CLIENT_SECRET = os.environ.get("TOAST_CLIENT_SECRET", "")
+TOAST_RESTAURANT_GUID = os.environ.get("TOAST_RESTAURANT_GUID", "")
+TOAST_API_HOST = os.environ.get("TOAST_API_HOST", "https://ws-api.toasttab.com").rstrip("/")
+TOAST_MENU_NAME = os.environ.get("TOAST_MENU_NAME", "")  # e.g. Catering; empty imports every menu
