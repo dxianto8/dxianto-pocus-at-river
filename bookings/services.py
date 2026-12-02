@@ -6,12 +6,12 @@ and the emails. Views and the admin both go through here so the two sides stay i
 import logging
 from datetime import timedelta
 
-from django.conf import settings
 from django.core.mail import send_mail
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
+from . import integrations
 from .models import Activity, Booking, ChecklistItem, CustomerProfile, VenueSettings
 
 logger = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ def _send(subject: str, body: str, to: str | None) -> None:
     if not to:
         return
     try:
-        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [to])
+        send_mail(subject, body, integrations.get("DEFAULT_FROM_EMAIL"), [to])
     except Exception:  # noqa: BLE001 - any mail failure (no SMTP configured, timeout) is non-fatal
         logger.warning("Could not send %r to %s", subject, to, exc_info=True)
 
@@ -178,7 +178,7 @@ def notify_appointment(appointment, subject, request=None):
     profile = profile_for(appointment.owner)
     slot = appointment.slot
     url = reverse("accounts:walkthroughs")
-    link = request.build_absolute_uri(url) if request else settings.SITE_URL + url
+    link = request.build_absolute_uri(url) if request else integrations.site_url() + url
     body = (
         f"{subject}: {timezone.localtime(slot.starts_at):%A, %B %d, %Y at %I:%M %p} "
         f"(Chicago time). Status: {appointment.get_status_display()}.\n\n{link}"
@@ -290,7 +290,7 @@ def notify_catering_order(order, request=None) -> None:
 
 def _payment_link(payment, request=None) -> str:
     path = reverse("pay", args=[payment.pk])
-    return request.build_absolute_uri(path) if request else f"{settings.SITE_URL}{path}"
+    return request.build_absolute_uri(path) if request else f"{integrations.site_url()}{path}"
 
 
 def _payment_wants_email(payment) -> bool:

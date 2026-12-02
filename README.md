@@ -274,7 +274,9 @@ When you're ready to move `pocusatriver.com` off Wix:
 - **Connections.** The site connects through Neon's connection pooler and opens a
   fresh database connection for each request, which suits Vercel's short-lived
   functions. Migrations use Neon's direct connection instead.
-- **Settings.** Every setting is listed in `.env.example`.
+- **Settings.** Every setting is listed in `.env.example`. Keys for Claude, Stripe,
+  Toast, SendGrid and Twilio can instead be pasted into **Admin → Integrations**
+  (stored encrypted, no redeploy); see `docs/venue-services.md`.
 - **Other hosts.** The `Dockerfile` still works on hosts that run containers
   (Render, Railway, Fly.io). Set the same environment variables there.
 

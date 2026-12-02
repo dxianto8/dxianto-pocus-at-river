@@ -14,13 +14,13 @@ it the chat button is not shown.
 
 import json
 import logging
-import os
 import time
 from dataclasses import dataclass
 
 import anthropic
 from django.urls import reverse
 
+from . import integrations
 from .models import CateringItem, EventPackage, VenueSettings
 
 logger = logging.getLogger(__name__)
@@ -111,7 +111,7 @@ class AssistantError(Exception):
 
 
 def is_configured() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return bool(integrations.get("ANTHROPIC_API_KEY"))
 
 
 def pages_for(signed_in: bool) -> list[Page]:
@@ -236,7 +236,11 @@ def check_rate(session) -> None:
 
 def _request(system: str, messages: list[dict], schema: dict):
     """The API call itself, kept apart so tests can replace it."""
-    client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
+    client = anthropic.Anthropic(
+        api_key=integrations.get("ANTHROPIC_API_KEY"),
+        timeout=TIMEOUT_SECONDS,
+        max_retries=MAX_RETRIES,
+    )
     # Haiku has no server-side refusal fallback, so a decline is handled in answer().
     return client.messages.create(
         model=MODEL,

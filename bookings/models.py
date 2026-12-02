@@ -1129,3 +1129,18 @@ class PaymentRequest(models.Model):
         if self.catering_order_id:
             return f"Catering for {self.catering_order.event_date:%A, %B %-d, %Y}"
         return ""
+
+
+class IntegrationSettings(models.Model):
+    """Keys for outside services entered in the admin, encrypted (see integrations.py)."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    values = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Integrations"
+        verbose_name_plural = "Integrations"
+
+    def __str__(self):
+        return "Integrations"

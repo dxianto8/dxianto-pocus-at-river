@@ -100,7 +100,7 @@ class TestReading:
 
     def test_not_configured_says_how_to_fix_it(self, monkeypatch):
         monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-        with pytest.raises(menu_reader.MenuReadError, match="ANTHROPIC_API_KEY"):
+        with pytest.raises(menu_reader.MenuReadError, match="Integrations"):
             menu_reader.read_menu(b"%PDF", "application/pdf")
 
     @pytest.mark.parametrize(
@@ -232,7 +232,7 @@ class TestAdmin:
             {"title": "Spring", "upload": pdf()},
             follow=True,
         )
-        assert "ANTHROPIC_API_KEY" in response.content.decode()
+        assert "Integrations" in response.content.decode()
         assert MenuUpload.objects.get().status == MenuUpload.Status.FAILED
 
     def test_publish_and_read_again_buttons(self, claude, admin_client):

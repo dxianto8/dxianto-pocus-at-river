@@ -19,22 +19,22 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from . import integrations
 from .models import Booking, CustomerProfile, ScheduledNotification, WalkthroughAppointment
 from .offering_views import award_loyalty, venue_config
 from .services import profile_for
 
 
 def send_sms(number, body):
-    if not all(
-        [settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN, settings.TWILIO_FROM_NUMBER]
-    ):
+    sid = integrations.get("TWILIO_ACCOUNT_SID")
+    token = integrations.get("TWILIO_AUTH_TOKEN")
+    sender = integrations.get("TWILIO_FROM_NUMBER")
+    if not all([sid, token, sender]):
         raise RuntimeError("Texting is not configured.")
-    auth = base64.b64encode(
-        f"{settings.TWILIO_ACCOUNT_SID}:{settings.TWILIO_AUTH_TOKEN}".encode()
-    ).decode()
+    auth = base64.b64encode(f"{sid}:{token}".encode()).decode()
     request = Request(
-        f"https://api.twilio.com/2010-04-01/Accounts/{settings.TWILIO_ACCOUNT_SID}/Messages.json",
-        data=urlencode({"To": number, "From": settings.TWILIO_FROM_NUMBER, "Body": body}).encode(),
+        f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
+        data=urlencode({"To": number, "From": sender, "Body": body}).encode(),
         headers={
             "Authorization": f"Basic {auth}",
             "Content-Type": "application/x-www-form-urlencoded",
@@ -181,7 +181,7 @@ def notification_text(notification):
             "How was your event?",
             (
                 "Thank you for gathering at Pocus at River. Share feedback about your event "
-                f"on {notification.reference_date:%B %d, %Y}. {settings.SITE_URL}{path}"
+                f"on {notification.reference_date:%B %d, %Y}. {integrations.site_url()}{path}"
             ),
         )
     if notification.kind == "walkthrough":
@@ -191,7 +191,7 @@ def notification_text(notification):
             "Your walkthrough appointment",
             (
                 f"Your walkthrough at Pocus at River is {start:%A, %B %d at %I:%M %p} "
-                f"(Chicago time). {settings.SITE_URL}{path}"
+                f"(Chicago time). {integrations.site_url()}{path}"
             ),
         )
     booking = notification.booking
@@ -201,7 +201,7 @@ def notification_text(notification):
         "Your event is coming up",
         (
             f"Your {booking.get_event_type_display().lower()} at Pocus at River is "
-            f"{booking.event_date:%A, %B %d}{timing}. {settings.SITE_URL}{path}"
+            f"{booking.event_date:%A, %B %d}{timing}. {integrations.site_url()}{path}"
         ),
     )
 
@@ -240,7 +240,7 @@ def dispatch_notifications(now=None):
                     if not send_mail(
                         f"{subject} | Pocus at River",
                         body,
-                        settings.DEFAULT_FROM_EMAIL,
+                        integrations.get("DEFAULT_FROM_EMAIL"),
                         [notification.owner.email],
                     ):
                         raise RuntimeError("Email was not accepted.")
@@ -277,7 +277,7 @@ def cron_dispatch(request):
 @require_POST
 def sms_opt_out(request):
     # Twilio signs the exact externally visible URL and sorted form parameters.
-    token = settings.TWILIO_AUTH_TOKEN
+    token = integrations.get("TWILIO_AUTH_TOKEN")
     value = request.build_absolute_uri() + "".join(
         key + request.POST[key] for key in sorted(request.POST)
     )

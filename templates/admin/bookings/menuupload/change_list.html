@@ -8,7 +8,7 @@
       </form>
     </li>
   {% else %}
-    <li><span class="historylink" title="Set TOAST_CLIENT_ID, TOAST_CLIENT_SECRET and TOAST_RESTAURANT_GUID to connect Toast.">Toast not connected</span></li>
+    <li><a class="historylink" href="{% url 'admin:bookings_integrationsettings_changelist' %}" title="Add the Toast keys in Integrations to import the menu from Toast.">Connect Toast</a></li>
   {% endif %}
   {{ block.super }}
 {% endblock %}

@@ -58,3 +58,42 @@ class SendGridBackend(BaseEmailBackend):
             else:
                 sent += 1
         return sent
+
+
+class SiteBackend(BaseEmailBackend):
+    """
+    Picks the mail service each time mail is sent, so a SendGrid key saved in the admin works
+    without a redeploy: SendGrid when a key is set, otherwise SMTP (or the console in
+    development). The "send from" address in Integrations replaces the default sender.
+    """
+
+    SMTP_OPTIONS = ("host", "port", "username", "password", "use_tls", "use_ssl", "timeout")
+
+    def __init__(self, *, alias=None, **options):
+        self.smtp_options = {k: options.pop(k) for k in self.SMTP_OPTIONS if k in options}
+        super().__init__(alias=alias, **options)
+
+    def _delegate(self):
+        from django.conf import settings
+        from django.core.mail.backends.console import EmailBackend as ConsoleBackend
+        from django.core.mail.backends.smtp import EmailBackend as SmtpBackend
+
+        from . import integrations
+
+        key = integrations.get("SENDGRID_API_KEY")
+        if key:
+            return SendGridBackend(api_key=key)
+        if settings.DEBUG:
+            return ConsoleBackend(alias=self.alias)
+        return SmtpBackend(alias=self.alias, **self.smtp_options)
+
+    def send_messages(self, email_messages):
+        from django.conf import settings
+
+        from . import integrations
+
+        sender = integrations.get("DEFAULT_FROM_EMAIL")
+        for message in email_messages:
+            if message.from_email == settings.DEFAULT_FROM_EMAIL and sender:
+                message.from_email = sender
+        return self._delegate().send_messages(email_messages)

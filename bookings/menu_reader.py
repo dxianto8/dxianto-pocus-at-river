@@ -4,13 +4,12 @@ Reading an uploaded catering menu (PDF or photo) into menu items with Claude.
 One request per upload: the file goes in as a document or image block, and structured output
 (`output_config.format`) makes the answer JSON in a fixed shape. Nothing is published here;
 items are saved as drafts for staff to check (`apply_reading`), because a misread price is
-worse than no price. Needs ANTHROPIC_API_KEY in the environment.
+worse than no price. Needs a Claude API key (Admin, Integrations).
 """
 
 import base64
 import json
 import logging
-import os
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
@@ -18,6 +17,7 @@ import anthropic
 from django.db import transaction
 from django.utils import timezone
 
+from . import integrations
 from .models import CateringItem, MenuUpload
 
 logger = logging.getLogger(__name__)
@@ -96,7 +96,7 @@ class Reading:
 
 
 def is_configured() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return bool(integrations.get("ANTHROPIC_API_KEY"))
 
 
 def _file_block(data: bytes, content_type: str) -> dict:
@@ -107,7 +107,11 @@ def _file_block(data: bytes, content_type: str) -> dict:
 
 def _request(data: bytes, content_type: str):
     """The API call itself, kept apart so tests can replace it."""
-    client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
+    client = anthropic.Anthropic(
+        api_key=integrations.get("ANTHROPIC_API_KEY"),
+        timeout=TIMEOUT_SECONDS,
+        max_retries=MAX_RETRIES,
+    )
     return client.beta.messages.create(
         model=MODEL,
         max_tokens=16000,
@@ -147,8 +151,8 @@ def read_menu(data: bytes, content_type: str) -> Reading:
     """Ask Claude to transcribe a menu file. Raises MenuReadError with a staff-facing reason."""
     if not is_configured():
         raise MenuReadError(
-            "AI reading is not set up: add ANTHROPIC_API_KEY to the site's environment "
-            "variables. You can still add the items by hand below."
+            "AI reading is not set up: add the Claude API key in Integrations. "
+            "You can still add the items by hand below."
         )
     try:
         response = _request(data, content_type)
@@ -158,7 +162,9 @@ def read_menu(data: bytes, content_type: str) -> Reading:
             "The file could not be read. Try a clearer photo or a PDF of the menu."
         ) from error
     except anthropic.AuthenticationError as error:
-        raise MenuReadError("The ANTHROPIC_API_KEY was not accepted. Check the key.") from error
+        raise MenuReadError(
+            "The Claude API key was not accepted. Check it in Integrations."
+        ) from error
     except anthropic.PermissionDeniedError as error:
         raise MenuReadError("The API key is not allowed to use this model.") from error
     except anthropic.RateLimitError as error:

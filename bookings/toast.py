@@ -21,6 +21,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from . import integrations
 from .models import CateringItem, MenuUpload
 
 logger = logging.getLogger(__name__)
@@ -35,9 +36,8 @@ class ToastError(Exception):
 
 
 def is_configured() -> bool:
-    return all(
-        [settings.TOAST_CLIENT_ID, settings.TOAST_CLIENT_SECRET, settings.TOAST_RESTAURANT_GUID]
-    )
+    names = ["TOAST_CLIENT_ID", "TOAST_CLIENT_SECRET", "TOAST_RESTAURANT_GUID"]
+    return all(integrations.get(name) for name in names)
 
 
 def _request(url: str, *, data: dict | None = None, headers: dict | None = None) -> dict:
@@ -75,8 +75,8 @@ def _token() -> str:
     reply = _request(
         f"{settings.TOAST_API_HOST}/authentication/v1/authentication/login",
         data={
-            "clientId": settings.TOAST_CLIENT_ID,
-            "clientSecret": settings.TOAST_CLIENT_SECRET,
+            "clientId": integrations.get("TOAST_CLIENT_ID"),
+            "clientSecret": integrations.get("TOAST_CLIENT_SECRET"),
             "userAccessType": "TOAST_MACHINE_CLIENT",
         },
     )
@@ -92,7 +92,7 @@ def fetch_menus() -> dict:
         f"{settings.TOAST_API_HOST}/menus/v2/menus",
         headers={
             "Authorization": f"Bearer {_token()}",
-            "Toast-Restaurant-External-ID": settings.TOAST_RESTAURANT_GUID,
+            "Toast-Restaurant-External-ID": integrations.get("TOAST_RESTAURANT_GUID"),
         },
     )
 
@@ -145,13 +145,14 @@ def import_menu(user=None, upload: MenuUpload | None = None) -> MenuUpload:
     """
     if not is_configured():
         raise ToastError(
-            "Toast is not connected. Set TOAST_CLIENT_ID, TOAST_CLIENT_SECRET and "
-            "TOAST_RESTAURANT_GUID in the environment."
+            "Toast is not connected. Add the client ID, client secret and restaurant "
+            "GUID in Integrations."
         )
     restaurant = fetch_menus()
-    rows = menu_items(restaurant, settings.TOAST_MENU_NAME)
+    menu_name = integrations.get("TOAST_MENU_NAME")
+    rows = menu_items(restaurant, menu_name)
     if not rows:
-        wanted = f' named "{settings.TOAST_MENU_NAME}"' if settings.TOAST_MENU_NAME else ""
+        wanted = f' named "{menu_name}"' if menu_name else ""
         raise ToastError(f"Toast returned no menu items{wanted}.")
     raw = json.dumps(restaurant).encode()
     categories = list(dict.fromkeys(row["category"] for row in rows))

@@ -14,12 +14,11 @@ and the customer is told the team will invoice them.
 import logging
 
 import stripe
-from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from . import services
+from . import integrations, services
 from .models import PaymentRequest
 
 logger = logging.getLogger(__name__)
@@ -32,19 +31,19 @@ class PaymentError(Exception):
 
 
 def is_configured() -> bool:
-    return bool(settings.STRIPE_SECRET_KEY)
+    return bool(integrations.get("STRIPE_SECRET_KEY"))
 
 
 def webhook_configured() -> bool:
-    return bool(settings.STRIPE_WEBHOOK_SECRET)
+    return bool(integrations.get("STRIPE_WEBHOOK_SECRET"))
 
 
 def _client() -> stripe.StripeClient:
-    return stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+    return stripe.StripeClient(integrations.get("STRIPE_SECRET_KEY"))
 
 
 def _absolute(request, path: str) -> str:
-    return request.build_absolute_uri(path) if request else f"{settings.SITE_URL}{path}"
+    return request.build_absolute_uri(path) if request else f"{integrations.site_url()}{path}"
 
 
 def payment_url(payment: PaymentRequest, request=None) -> str:
@@ -162,8 +161,9 @@ def handle_webhook(payload: bytes, signature: str | None, request=None) -> bool:
     if not webhook_configured():
         return False
     try:
-        event = stripe.StripeClient(settings.STRIPE_SECRET_KEY or "unused").construct_event(
-            payload, signature, settings.STRIPE_WEBHOOK_SECRET
+        client = stripe.StripeClient(integrations.get("STRIPE_SECRET_KEY") or "unused")
+        event = client.construct_event(
+            payload, signature, integrations.get("STRIPE_WEBHOOK_SECRET")
         )
     except (ValueError, stripe.SignatureVerificationError):
         return False

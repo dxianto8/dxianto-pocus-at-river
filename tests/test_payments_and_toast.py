@@ -446,7 +446,7 @@ class TestToast:
 
     def test_not_connected_says_which_settings_are_missing(self, settings):
         settings.TOAST_CLIENT_ID = ""
-        with pytest.raises(toast.ToastError, match="TOAST_CLIENT_ID"):
+        with pytest.raises(toast.ToastError, match="client ID, client secret"):
             toast.import_menu()
 
     def test_rejected_credentials_explain_themselves(self, toast_on, monkeypatch):
@@ -485,7 +485,7 @@ class TestToast:
     def test_admin_shows_toast_is_not_connected(self, admin_client, settings):
         settings.TOAST_CLIENT_ID = ""
         listing = admin_client.get(reverse("admin:bookings_menuupload_changelist")).content.decode()
-        assert "Toast not connected" in listing
+        assert "Connect Toast" in listing
 
     def test_catering_page_links_to_online_ordering_when_set(self, client):
         assert "Order online from the kitchen" not in client.get("/catering/").content.decode()

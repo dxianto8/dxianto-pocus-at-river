@@ -1,0 +1,71 @@
+{% extends "admin/change_form.html" %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .integrations { max-width: 60rem; margin: 0 0 1.5rem; }
+  .integrations p { margin: 0 0 .75rem; }
+  .integrations table { width: 100%; margin: 0 0 1rem; }
+  .integrations th { width: 16rem; font-weight: 600; }
+  .integrations .is-ok { color: #2f6b3a; font-weight: 600; }
+  .integrations .is-off { color: #8a6d3b; font-weight: 600; }
+  .integrations .is-bad { color: #a33; font-weight: 600; }
+  .integrations dl { margin: 0 0 1rem; }
+  .integrations dt { font-weight: 600; margin-top: .75rem; }
+  .integrations dd { margin: .25rem 0 0; }
+  .integrations code { user-select: all; }
+  .integrations__check { display: inline; }
+</style>
+{% endblock %}
+
+{% block object-tools-items %}{% endblock %}
+
+{% block form_top %}
+<div class="integrations">
+  <p>Paste each key as you get it, then save. Keys are stored encrypted and take effect right away; no redeploy needed. A key also set in Vercel's environment variables wins over the one here.</p>
+  {% if unreadable %}<p class="is-bad">Some saved keys could not be read because the site's secret key changed. Enter them again.</p>{% endif %}
+
+  <h2>Status</h2>
+  <table>
+    {% for row in services %}
+      <tr>
+        <th scope="row">{{ row.service }}</th>
+        <td>{% if row.ready %}<span class="is-ok">Ready</span>{% else %}<span class="is-off">Not set up</span> · needs {{ row.missing|join:", " }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+  </table>
+
+  {% if results %}
+    <h2>Connection check</h2>
+    <table>
+      {% for r in results %}
+        <tr>
+          <th scope="row">{{ r.service }}</th>
+          <td>{% if r.ok %}<span class="is-ok">Working</span>{% elif r.ok is None %}<span class="is-off">Skipped</span>{% else %}<span class="is-bad">Problem</span>{% endif %} · {{ r.message }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  {% endif %}
+
+  <h2>Addresses to give each service</h2>
+  <dl>
+    <dt>Stripe webhook endpoint</dt>
+    <dd><code>{{ stripe_webhook }}</code><br>In Stripe, Developers, Webhooks, add this endpoint with the events <code>checkout.session.completed</code> and <code>checkout.session.async_payment_succeeded</code>, then paste its signing secret below.</dd>
+    <dt>Twilio, “A message comes in”</dt>
+    <dd><code>{{ twilio_webhook }}</code> (HTTP POST), so people can reply STOP.</dd>
+    <dt>Daily reminders</dt>
+    <dd>Need <code>CRON_SECRET</code> in Vercel's environment variables (Vercel sends it with the daily run, so it can't be set here). Currently {% if cron_ready %}<span class="is-ok">set</span>{% else %}<span class="is-off">not set</span>{% endif %}.</dd>
+  </dl>
+</div>
+{% endblock %}
+
+{% block submit_buttons_bottom %}
+  <div class="submit-row">
+    <input type="submit" value="Save keys" class="default" name="_save">
+  </div>
+  </form>
+  <form method="post" action="{{ check_url }}" class="integrations__check">{% csrf_token %}
+    <div class="submit-row">
+      <button type="submit" class="button">Check connections</button>
+      <span class="help">Makes one read-only request to each service. Nothing is charged or sent.</span>
+    </div>
+{% endblock %}

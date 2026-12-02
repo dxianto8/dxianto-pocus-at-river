@@ -16,7 +16,7 @@ from django.utils.html import format_html
 from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
-from . import menu_reader, payments, services, toast
+from . import integrations, menu_reader, payments, services, toast
 from .calendar import add_months, month_dates
 from .models import (
     HALVES,
@@ -583,7 +583,7 @@ class VenueSettingsAdmin(admin.ModelAdmin):
                     "review_url",
                 ],
                 "description": (
-                    "Provider credentials belong in deployment environment variables. "
+                    "Keys for SendGrid and Twilio are entered in Integrations. "
                     "Reminders are opt-in and run from the daily scheduler."
                 ),
             },
@@ -604,18 +604,13 @@ class VenueSettingsAdmin(admin.ModelAdmin):
     readonly_fields = ["messaging_status"]
 
     def messaging_status(self, obj):
-        return "SendGrid: {} · Twilio: {} · Scheduler token: {}".format(
-            "configured" if settings.SENDGRID_API_KEY else "not configured (SMTP fallback)",
-            "configured"
-            if all(
-                [
-                    settings.TWILIO_ACCOUNT_SID,
-                    settings.TWILIO_AUTH_TOKEN,
-                    settings.TWILIO_FROM_NUMBER,
-                ]
-            )
-            else "not configured",
-            "configured" if settings.CRON_SECRET else "not configured",
+        ready = {row["service"]: row["ready"] for row in integrations.services_status()}
+        return format_html(
+            'SendGrid: {} · Twilio: {} · Scheduler token: {} · <a href="{}">Integrations</a>',
+            "connected" if ready.get("SendGrid (email)") else "not connected",
+            "connected" if ready.get("Twilio (text messages)") else "not connected",
+            "set" if settings.CRON_SECRET else "not set",
+            reverse("admin:bookings_integrationsettings_changelist"),
         )
 
     def has_add_permission(self, request):
@@ -1121,3 +1116,6 @@ class PaymentRequestAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
         if not change and obj.status == PaymentRequest.Status.OPEN:
             services.payment_requested(obj, request)
+
+
+from . import integrations_admin  # noqa: E402, F401  (registers Admin, Integrations)

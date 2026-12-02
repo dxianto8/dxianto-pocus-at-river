@@ -155,29 +155,21 @@ if not DEBUG:
 # Email for account password resets. Production uses SMTP; development prints to the
 # console. services.py sends the event notifications through the same connection.
 
+# SiteBackend chooses SendGrid when a key is set (environment or admin Integrations), else
+# SMTP with these options, or the console when DEBUG is on.
 SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
-if SENDGRID_API_KEY:
-    MAILERS = {
-        "default": {
-            "BACKEND": "bookings.email_backend.SendGridBackend",
-            "OPTIONS": {"api_key": SENDGRID_API_KEY},
-        }
+MAILERS = {
+    "default": {
+        "BACKEND": "bookings.email_backend.SiteBackend",
+        "OPTIONS": {
+            "host": os.environ.get("EMAIL_HOST", "localhost"),
+            "port": int(os.environ.get("EMAIL_PORT", "587")),
+            "username": os.environ.get("EMAIL_HOST_USER", ""),
+            "password": os.environ.get("EMAIL_HOST_PASSWORD", ""),
+            "use_tls": env_bool("EMAIL_USE_TLS", True),
+        },
     }
-elif DEBUG:
-    MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
-else:
-    MAILERS = {
-        "default": {
-            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-            "OPTIONS": {
-                "host": os.environ.get("EMAIL_HOST", "localhost"),
-                "port": int(os.environ.get("EMAIL_PORT", "587")),
-                "username": os.environ.get("EMAIL_HOST_USER", ""),
-                "password": os.environ.get("EMAIL_HOST_PASSWORD", ""),
-                "use_tls": env_bool("EMAIL_USE_TLS", True),
-            },
-        }
-    }
+}
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "events@pocusatriver.com")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

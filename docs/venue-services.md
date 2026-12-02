@@ -1,5 +1,21 @@
 # Venue services and activation
 
+## Integrations (keys for outside services)
+
+**Admin → Bookings → Integrations** (superusers only) is where the keys for Claude, Stripe,
+Toast, SendGrid and Twilio go. Paste each one, save, then press **Check connections**: it
+makes one read-only request per service and says what works. Nothing needs a redeploy.
+
+- Keys are stored encrypted with a key derived from `DJANGO_SECRET_KEY`. If that secret
+  changes, put the old one in `DJANGO_SECRET_KEY_FALLBACKS` or enter the keys again (the
+  page says when it can't read them).
+- A key set as a Vercel environment variable wins; the admin box is then locked.
+- Saved secrets are never shown again, only the last four characters. A blank box keeps the
+  saved value; tick **Remove** to clear it.
+- The page lists the Stripe webhook and Twilio addresses to paste into those services.
+- `CRON_SECRET` (daily reminders) must stay a Vercel environment variable, because Vercel
+  sends it with the scheduled run.
+
 All features use the existing account gate, owner-scoped workspace, serif headings,
 forest-green and bronze palette, and Django admin. No new third-party package is needed.
 
