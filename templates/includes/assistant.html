@@ -1,0 +1,29 @@
+{% load static %}
+{# The site assistant. Only included when ANTHROPIC_API_KEY is set; assistant.js drives it. #}
+<div class="assistant" data-assistant data-endpoint="{% url 'assistant' %}">
+  <button class="assistant__open" type="button" aria-expanded="false" aria-controls="assistant-panel" data-assistant-open>
+    <span aria-hidden="true" class="assistant__dot"></span>Ask us
+  </button>
+  <section class="assistant__panel" id="assistant-panel" aria-labelledby="assistant-title" hidden>
+    <header class="assistant__head">
+      <h2 id="assistant-title">How can we help?</h2>
+      <button class="assistant__close" type="button" data-assistant-close aria-label="Close the assistant">Close</button>
+    </header>
+    <ol class="assistant__log" aria-live="polite" data-assistant-log>
+      <li class="assistant__msg assistant__msg--bot"><p>Hello! Ask about the venue, dates, packages or catering, and I'll point you to the right page.</p></li>
+    </ol>
+    <div class="assistant__starters" data-assistant-starters>
+      <button type="button" data-starter>How do I check if a date is free?</button>
+      <button type="button" data-starter>What packages do you offer?</button>
+      <button type="button" data-starter>Can I visit the space first?</button>
+    </div>
+    <form class="assistant__form" data-assistant-form>
+      {% csrf_token %}
+      <label class="visually-hidden" for="assistant-input">Your question</label>
+      <textarea id="assistant-input" name="question" rows="1" maxlength="800" placeholder="Type a question" required></textarea>
+      <button class="button button--small" type="submit">Send</button>
+    </form>
+    <p class="assistant__note">Answers come from an AI assistant and can be wrong; the venue team confirms dates and prices. Don't share card details here.</p>
+  </section>
+</div>
+<script src="{% static 'js/assistant.js' %}" defer></script>

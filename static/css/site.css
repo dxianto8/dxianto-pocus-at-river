@@ -709,3 +709,51 @@ body.modal-open { overflow: hidden; }
 .closing + * { margin-top: 0; }
 @media (max-width: 52rem) { .steps { grid-template-columns: minmax(0, 1fr); } }
 .error-help { display: grid; gap: 1.25rem; }
+
+/* Site assistant ------------------------------------------------------------------------------ */
+
+.assistant { position: fixed; right: clamp(1rem, 2.5vw, 1.75rem); bottom: clamp(1rem, 2.5vw, 1.75rem); z-index: 60; font-size: 0.92rem; }
+.assistant__open {
+  display: inline-flex; align-items: center; gap: 0.6rem; min-height: 3rem; padding: 0.75rem 1.25rem;
+  border: 1px solid var(--walnut); border-radius: 999px; background: var(--walnut); color: var(--cream);
+  font: 600 0.75rem/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+  box-shadow: 0 14px 30px -12px rgb(23 41 31 / 0.55); transition: background-color 0.2s, transform 0.2s;
+}
+.assistant__open:hover { background: var(--char); transform: translateY(-1px); }
+.assistant__dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--bronze); }
+.assistant.is-open .assistant__open { display: none; }
+.assistant__panel {
+  display: flex; flex-direction: column; width: min(24rem, calc(100vw - 2rem)); height: min(34rem, calc(100svh - 6rem));
+  background: var(--cream); border: 1px solid var(--line); border-top: 3px solid var(--bronze);
+  box-shadow: 0 30px 60px -24px rgb(23 41 31 / 0.45);
+}
+.assistant__panel[hidden] { display: none; }
+.assistant__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 1.1rem; background: var(--walnut); color: var(--cream); }
+.assistant__head h2 { font: 500 1.2rem/1.2 var(--display); color: var(--cream); }
+.assistant__close { padding: 0.35rem 0.6rem; border: 1px solid rgb(248 246 241 / 0.5); background: none; color: var(--cream); font: 600 0.65rem var(--sans); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
+.assistant__close:hover { background: var(--cream); color: var(--walnut); }
+.assistant__log { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: 0.7rem; margin: 0; padding: 1rem 1.1rem; list-style: none; }
+.assistant__msg { max-width: 88%; }
+.assistant__msg p { padding: 0.65rem 0.85rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant__msg--bot p { background: var(--white); border: 1px solid var(--line); }
+.assistant__msg--user { justify-self: end; }
+.assistant__msg--user p { background: var(--walnut); color: var(--cream); }
+.assistant__msg--waiting p { color: var(--muted); font-style: italic; }
+.assistant__msg--error p { border-color: #e2b8ac; background: var(--rust-wash); color: var(--rust); }
+.assistant__links { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; }
+.assistant__links a { padding: 0.4rem 0.7rem; border: 1px solid var(--bronze); color: var(--walnut); font-size: 0.78rem; font-weight: 600; text-decoration: none; }
+.assistant__links a:hover { background: var(--bronze-deep); border-color: var(--bronze-deep); color: var(--white); }
+.assistant__starters { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 1.1rem 0.75rem; }
+.assistant__starters[hidden] { display: none; }
+.assistant__starters button { padding: 0.45rem 0.7rem; border: 1px solid var(--line); background: var(--white); color: var(--char); font: 500 0.78rem/1.3 var(--sans); text-align: left; cursor: pointer; }
+.assistant__starters button:hover { border-color: var(--walnut); }
+.assistant__form { display: flex; gap: 0.5rem; align-items: flex-end; padding: 0.75rem 1.1rem; border-top: 1px solid var(--line); background: var(--white); }
+.assistant__form textarea { flex: 1; min-height: 2.6rem; max-height: 7rem; padding: 0.6rem 0.7rem; border: 1px solid #cfc7b8; border-radius: 0; font: 400 0.9rem/1.4 var(--sans); color: var(--char); resize: none; }
+.assistant__form textarea:focus { outline: 2px solid var(--bronze); outline-offset: 1px; }
+.assistant__form button:disabled { opacity: 0.55; cursor: wait; }
+.assistant__note { padding: 0 1.1rem 0.75rem; background: var(--white); font-size: 0.7rem; line-height: 1.45; color: var(--muted); }
+@media (max-width: 36rem) {
+  .assistant { right: 0.75rem; bottom: 0.75rem; }
+  .assistant.is-open { left: 0.75rem; }
+  .assistant__panel { width: 100%; height: calc(100svh - 5rem); }
+}

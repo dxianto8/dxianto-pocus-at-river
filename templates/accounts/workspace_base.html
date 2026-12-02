@@ -48,6 +48,7 @@
     {% if messages %}<div role="status">{% for message in messages %}<p class="notice notice--{{ message.tags }}">{{ message }}</p>{% endfor %}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
+  {% if assistant_enabled %}{% include "includes/assistant.html" %}{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

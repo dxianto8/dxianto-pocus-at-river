@@ -2,7 +2,14 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import TemplateView
 
-from bookings import catering_views, notifications, offering_views, payment_views, site_views
+from bookings import (
+    assistant_views,
+    catering_views,
+    notifications,
+    offering_views,
+    payment_views,
+    site_views,
+)
 
 admin.site.site_header = "Pocus at River admin"
 admin.site.site_title = "Pocus at River admin"
@@ -21,6 +28,7 @@ urlpatterns = [
     ),
     path("recent-events/", offering_views.recent_events, name="recent_events"),
     path("pay/<uuid:pk>/", payment_views.pay, name="pay"),
+    path("assistant/", assistant_views.ask, name="assistant"),
     path("payments/stripe/webhook/", payment_views.stripe_webhook, name="stripe_webhook"),
     path("", site_views.home, name="home"),
     path("explore/", site_views.home, name="explore"),

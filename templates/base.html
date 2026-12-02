@@ -90,6 +90,7 @@
     </div>
     <div class="wrap footer-bottom"><span>&copy; {% now "Y" %} {{ venue.name }}</span><a href="{% url 'gallery' %}#photo-credits">Photography credits</a></div>
   </footer>
+  {% if assistant_enabled %}{% include "includes/assistant.html" %}{% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

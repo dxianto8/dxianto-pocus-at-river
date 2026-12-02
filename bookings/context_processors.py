@@ -1,3 +1,4 @@
+from . import assistant
 from .models import Message, VenueSettings
 
 
@@ -8,4 +9,8 @@ def venue_settings(request):
         context["unread_messages"] = Message.objects.filter(
             booking__owner=user, from_staff=True, read_at=None
         ).count()
+    # The chat button appears only when the assistant can answer (and never in the admin).
+    context["assistant_enabled"] = assistant.is_configured() and not request.path.startswith(
+        "/admin/"
+    )
     return context

@@ -163,3 +163,20 @@ place orders in Toast or take payment through it. It does two things:
   **Import from Toast again** refreshes the drafts.
 - **Online ordering link.** In **Venue settings**, paste the restaurant's Toast online ordering
   page into **Online ordering link**; the catering page then links to it.
+
+
+## Site assistant (chat)
+
+An **Ask us** button on every public page and in the signed-in area opens a small chat that
+answers questions about the venue and links to the right page. It uses Claude (the same
+`ANTHROPIC_API_KEY` as menu reading); without the key the button is not shown.
+
+- It knows the site's pages and the venue's public details from the admin (contact, packages
+  and prices, catering sections). It never sees accounts, bookings or payments, and it cannot
+  book, change or take payment for anything.
+- Links can only be pages on this site. Replies say they come from an AI assistant.
+- Nothing is stored on the server; the conversation stays in the visitor's browser tab.
+- Each visitor can send 20 messages per 10 minutes, to keep costs predictable. Each answer is
+  one short Claude request; the venue details part of the prompt is cached between visitors.
+- To change what it says about the venue, edit **Venue settings** and **Event packages** in the
+  admin; its instructions are in `bookings/assistant.py`.
