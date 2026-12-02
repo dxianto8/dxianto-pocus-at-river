@@ -25,12 +25,14 @@ from .models import CateringItem, EventPackage, VenueSettings
 
 logger = logging.getLogger(__name__)
 
-MODEL = "claude-opus-5-5"
-# Chat answers are short and factual; low effort keeps them quick and inexpensive.
+# Haiku: fast and inexpensive, which suits short, factual chat answers.
+MODEL = "claude-haiku-5-5"
+# Haiku thinks by default; low effort keeps answers quick and cheap.
 EFFORT = "low"
 TIMEOUT_SECONDS = 30
 MAX_RETRIES = 1
-MAX_TOKENS = 2000
+# Thinking counts toward this cap, so leave room beyond the short reply itself.
+MAX_TOKENS = 4000
 
 MAX_TURNS = 12  # recent messages sent with each request
 MAX_CHARS = 800  # per visitor message
@@ -235,12 +237,10 @@ def check_rate(session) -> None:
 def _request(system: str, messages: list[dict], schema: dict):
     """The API call itself, kept apart so tests can replace it."""
     client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
-    return client.beta.messages.create(
+    # Haiku has no server-side refusal fallback, so a decline is handled in answer().
+    return client.messages.create(
         model=MODEL,
         max_tokens=MAX_TOKENS,
-        # If a safety classifier declines, the API retries on its recommended fallback model.
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
         # The system prompt is the same for every visitor until the venue's details change.
         cache_control={"type": "ephemeral"},
         output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": schema}},

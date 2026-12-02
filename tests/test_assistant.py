@@ -158,3 +158,29 @@ def test_requests_from_other_sites_are_refused(key, calls):
     )
     assert response.status_code == 403
     assert calls == []
+
+
+def test_the_request_uses_haiku_with_structured_output_and_no_fallbacks(monkeypatch, key):
+    """Haiku 5.5 rejects a fallbacks list, so the request must not send one."""
+    import anthropic
+
+    sent = {}
+
+    class FakeMessages:
+        def create(self, **kwargs):
+            sent.update(kwargs)
+            return reply({"reply": "Hello", "links": []})
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.messages = FakeMessages()
+
+    monkeypatch.setattr(anthropic, "Anthropic", FakeClient)
+    assert (
+        assistant.answer([{"role": "user", "content": "Hi"}], signed_in=False)["reply"] == "Hello"
+    )
+    assert sent["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in sent and "betas" not in sent
+    assert sent["output_config"]["format"]["type"] == "json_schema"
+    assert sent["output_config"]["effort"] == "low"
+    assert "temperature" not in sent

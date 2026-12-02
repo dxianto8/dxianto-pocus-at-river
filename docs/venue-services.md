@@ -177,6 +177,7 @@ answers questions about the venue and links to the right page. It uses Claude (t
 - Links can only be pages on this site. Replies say they come from an AI assistant.
 - Nothing is stored on the server; the conversation stays in the visitor's browser tab.
 - Each visitor can send 20 messages per 10 minutes, to keep costs predictable. Each answer is
-  one short Claude request; the venue details part of the prompt is cached between visitors.
+  one short request to Claude Haiku 5.5 (fast and inexpensive); the venue details part of the
+  prompt is cached between visitors. Menu reading still uses Claude Opus 5.5 for accuracy.
 - To change what it says about the venue, edit **Venue settings** and **Event packages** in the
   admin; its instructions are in `bookings/assistant.py`.
