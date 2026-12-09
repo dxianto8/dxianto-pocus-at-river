@@ -26,8 +26,8 @@ MODEL = "claude-opus-5-5"
 # Transcription needs care, not long reasoning; low effort keeps an admin upload well inside
 # a serverless function's time limit.
 EFFORT = "low"
-# One attempt plus one SDK retry (429s, 5xx, timeouts) stays under gunicorn's 300-second
-# timeout (scripts/start.py).
+# One attempt plus one SDK retry (429s, 5xx, timeouts) stays under the 300-second
+# request limit on both Railway (gunicorn, scripts/start.py) and Vercel.
 TIMEOUT_SECONDS = 140
 MAX_RETRIES = 1
 

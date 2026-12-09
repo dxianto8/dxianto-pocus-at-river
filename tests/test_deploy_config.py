@@ -1,4 +1,4 @@
-"""Checks for the Railway deployment setup."""
+"""Checks for the deployment setup: Railway (main host) and Vercel + Neon."""
 
 import json
 import os
@@ -38,7 +38,9 @@ def test_python_version_is_pinned():
 
 def load_settings(**env) -> dict:
     """Import config.settings in a fresh process with the given environment."""
-    clean = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "RAILWAY_"))}
+    clean = {
+        k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "RAILWAY_", "VERCEL"))
+    }
     clean.update(
         DATABASE_URL="postgres://user:pw@db.example.com:5432/app",
         DJANGO_SECRET_KEY="test-only-secret-key-0123456789abcdefghijklmnopqrstuvwxyz",
@@ -93,7 +95,9 @@ def test_healthcheck_answers_over_plain_http_in_production():
         "r = Client().get('/healthz/', HTTP_HOST='healthcheck.railway.app'); "
         "print(r.status_code)"
     )
-    clean = {k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "RAILWAY_"))}
+    clean = {
+        k: v for k, v in os.environ.items() if not k.startswith(("DJANGO_", "RAILWAY_", "VERCEL"))
+    }
     clean.update(
         DJANGO_SETTINGS_MODULE="config.settings",
         DJANGO_SECRET_KEY="test-only-secret-key-0123456789abcdefghijklmnopqrstuvwxyz",
@@ -105,8 +109,35 @@ def test_healthcheck_answers_over_plain_http_in_production():
     assert out.stdout.strip() == "200", out.stderr
 
 
-def test_no_vercel_leftovers():
-    for name in ["vercel.json", ".vercelignore", "scripts/vercel_build.py"]:
-        assert not (ROOT / name).exists()
-    assert "vercel" not in (ROOT / "pyproject.toml").read_text().lower()
+def test_both_hosts_are_configured():
+    for name in ["vercel.json", "scripts/vercel_build.py", "scripts/start.py"]:
+        assert (ROOT / name).exists()
+    assert "scripts/vercel_build.py" in (ROOT / "pyproject.toml").read_text()
     assert '"scripts/start.py"' in (ROOT / "Dockerfile").read_text()
+
+
+def test_on_vercel_accepts_vercel_hostnames_and_uses_short_lived_connections():
+    settings = load_settings(VERCEL="1", DJANGO_ALLOWED_HOSTS="pocusatriver.com")
+    assert ".vercel.app" in settings["hosts"]
+    assert "pocusatriver.com" in settings["hosts"]
+    assert settings["conn_max_age"] == 0
+
+
+def test_vercel_build_migrates_over_the_direct_connection():
+    """Neon gives a pooled DATABASE_URL and a direct DATABASE_URL_UNPOOLED; schema changes
+    use the direct one. The pooled URL here is unreachable, so success proves the direct one
+    was used."""
+    env = {
+        **os.environ,
+        "DATABASE_URL": "postgres://nobody:nothing@127.0.0.1:1/unreachable",
+        "DATABASE_URL_UNPOOLED": os.environ["DATABASE_URL"],
+    }
+    result = subprocess.run(
+        [sys.executable, "scripts/vercel_build.py"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "migrations" in result.stdout.lower()

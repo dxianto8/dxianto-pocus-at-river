@@ -27,7 +27,7 @@ def build_form(saved: dict[str, str]) -> type[forms.ModelForm]:
         locked = bool(integrations.from_environment(key.name))
         notes = [key.help] if key.help else []
         if locked:
-            notes.insert(0, "Set as a Railway service variable, which takes priority.")
+            notes.insert(0, "Set as a Railway or Vercel variable, which takes priority.")
         if key.secret:
             if key.name in saved and not locked:
                 masked = integrations.masked(saved[key.name])

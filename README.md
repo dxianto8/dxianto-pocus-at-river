@@ -108,7 +108,8 @@ docker compose run --rm web ruff check .
 - **Calendar rules:** past dates, the 24-month limit, and which states visitors see.
 - **Form checks** and the spam trap.
 - **Double-booking protection.**
-- **Railway deploy settings,** the start script (migrations, then the server), and creating the first admin login.
+- **Deploy settings** for Railway (start script: migrations, then the server) and Vercel
+  (build step over Neon's direct connection), and creating the first admin login.
 - **Admin actions:** confirm, decline, cancel, block and unblock (full day or one half).
 - **Half days:** AM and PM sharing a date, every overlap refused by the database,
   calendar states, times fitting the half, and moving a request between halves.
@@ -156,7 +157,8 @@ docker compose run --rm web ruff check .
 
 ## Packages, venue settings, and accounts
 
-Deployments run migrations through `scripts/start.py`. For an existing
+Deployments run migrations through `scripts/start.py` (Railway) or
+`scripts/vercel_build.py` (Vercel). For an existing
 local checkout, run `docker compose exec web python manage.py migrate`.
 Migrations add account ownership and optional packages to existing bookings without
 assigning historical requests to any user. They also create three configurable
@@ -199,11 +201,12 @@ accounts/     Customer registration, authentication URLs, the owner-scoped works
 templates/    Public pages, account flows, booking pages, admin calendar
 static/       site.css (shared), workspace.css, motion.js (animations), site.js, booking.js,
               workspace.js, fonts, images
+scripts/      start.py (Railway: migrate, then serve), vercel_build.py (Vercel build step)
 tests/        pytest tests; tests/e2e/ are the browser tests
 docs/         design specs
 ```
 
-## Deploy on Railway
+## Deploy on Railway (main host)
 
 Railway builds the `Dockerfile` and runs it. Each start applies any new database
 migrations, creates your first admin login (once), then serves the site with gunicorn
@@ -295,6 +298,86 @@ When you're ready to move `pocusatriver.com` off Wix:
 - **Settings.** Every setting is listed in `.env.example`. Keys for Claude, Stripe,
   Toast, SendGrid and Twilio can instead be pasted into **Admin → Integrations**
   (stored encrypted, no redeploy); see `docs/venue-services.md`.
+
+## Or deploy on Vercel (with Neon Postgres)
+
+The same code also runs on Vercel. Use one host for the live site, not both at once,
+unless both point at the same database.
+
+Vercel runs Django directly. It finds `manage.py`, installs the dependencies listed in
+`pyproject.toml`, and serves the CSS and images from its CDN. The database is Neon
+(hosted PostgreSQL), added from Vercel's **Storage** tab.
+
+1. **Import the project.** In Vercel, choose **Add New → Project** and import
+   `dxianto8/dxianto-pocus-at-river`. Vercel detects Django.
+   The first deployment fails because there's no database yet. That's expected.
+2. **Add the database.** Open the project's **Storage** tab and choose
+   **Create Database → Neon**.
+   - **Region:** AWS US East (N. Virginia), the same area where Vercel runs the site by default.
+   - **Environments:** connect it to all of them.
+   - **Preview branching:** turn it on if offered. Each preview deployment then
+     gets its own copy of the database.
+
+   This fills in `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for you.
+3. **Add your settings.** Under **Settings → Environment Variables**, add these
+   four, each for all environments:
+
+   | Variable                    | Value |
+   | --------------------------- | ----- |
+   | `DJANGO_SECRET_KEY`         | a long random string (see below) |
+   | `DJANGO_SUPERUSER_USERNAME` | the username you'll sign in to the admin with |
+   | `DJANGO_SUPERUSER_PASSWORD` | your admin password (at least 8 characters, not too common) |
+   | `DJANGO_SUPERUSER_EMAIL`    | your email address (optional) |
+
+   To generate the secret key, run this on your Mac and copy the line it prints:
+
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(50))"
+   ```
+
+   If `python3` isn't installed, `openssl rand -base64 48` works too.
+
+4. **Deploy again.** Go to **Deployments**, open the menu on the latest one and
+   choose **Redeploy**. Every deployment runs `scripts/vercel_build.py` before it
+   goes live. It applies any new database migrations and, the first time,
+   creates your admin login from the settings above.
+5. **Sign in, then remove the password setting.** Sign in at
+   `https://<your-project>.vercel.app/admin/`. Once that works, delete
+   `DJANGO_SUPERUSER_PASSWORD` from the Environment Variables. The login keeps
+   working; the password is stored securely in the database. Later deploys never
+   change an existing login, so a password you change in the admin stays changed.
+
+   If a deploy fails with "DJANGO_SUPERUSER_PASSWORD isn't strong enough", the
+   build log says why. Choose a stronger password and redeploy.
+
+To add more people, sign in and use **Users → Add user**. Tick **Staff status**
+so they can sign in, and **Superuser status** if they should be able to do
+everything.
+
+### Using your own domain on Vercel
+
+When you're ready to move `pocusatriver.com` off Wix:
+
+1. Add the domain under **Settings → Domains** and follow Vercel's DNS steps.
+2. Add these environment variables, then redeploy:
+
+   | Variable                      | Value |
+   | ----------------------------- | ----- |
+   | `DJANGO_ALLOWED_HOSTS`        | `pocusatriver.com,www.pocusatriver.com` |
+   | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://pocusatriver.com,https://www.pocusatriver.com` |
+
+`*.vercel.app` addresses are always allowed, so you don't need to list them.
+
+### How it runs on Vercel
+
+- **Connections.** The site connects through Neon's connection pooler and opens a
+  fresh database connection for each request, which suits Vercel's short-lived
+  functions. Migrations use Neon's direct connection instead.
+- **Settings.** Every setting is listed in `.env.example`. Keys for Claude, Stripe,
+  Toast, SendGrid and Twilio can instead be pasted into **Admin → Integrations**
+  (stored encrypted, no redeploy); see `docs/venue-services.md`.
+- **Daily reminders.** `vercel.json` schedules a daily request to
+  `/notifications/dispatch/`; set a long random `CRON_SECRET` so it's accepted.
 
 ## Notes
 

@@ -121,3 +121,18 @@ def test_a_failed_migration_stops_the_start(monkeypatch):
     monkeypatch.setattr(start.os, "execvp", lambda *a: pytest.fail("server started"))
     with pytest.raises(start.subprocess.CalledProcessError):
         start.main()
+
+
+def test_vercel_build_migrates_then_ensures_the_admin(monkeypatch):
+    spec = importlib.util.spec_from_file_location("vercel_build", ROOT / "scripts/vercel_build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+
+    calls = []
+    monkeypatch.setattr(build.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw["env"])))
+    monkeypatch.setenv("DATABASE_URL", "postgres://pooled")
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgres://direct")
+    build.main()
+
+    assert [cmd[2:] for cmd, _ in calls] == [["migrate", "--noinput"], ["ensure_admin"]]
+    assert all(env["DATABASE_URL"] == "postgres://direct" for _, env in calls)

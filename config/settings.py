@@ -30,10 +30,13 @@ if not SECRET_KEY:
         raise ImproperlyConfigured("Set DJANGO_SECRET_KEY (or DJANGO_DEBUG=true for local work).")
     SECRET_KEY = "local-development-only-not-secret"
 
+# The site runs on Railway (main host) or Vercel; each is detected from its own variables.
 # Railway sets RAILWAY_ENVIRONMENT_NAME on every service, and RAILWAY_PUBLIC_DOMAIN (e.g.
 # pocus.up.railway.app) once the service has a generated domain.
 ON_RAILWAY = bool(os.environ.get("RAILWAY_ENVIRONMENT_NAME"))
 RAILWAY_PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
+# Vercel sets VERCEL=1 during builds and at runtime.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
@@ -42,6 +45,8 @@ if RAILWAY_PUBLIC_DOMAIN:
     CSRF_TRUSTED_ORIGINS.append(f"https://{RAILWAY_PUBLIC_DOMAIN}")
 if ON_RAILWAY:
     ALLOWED_HOSTS.append("healthcheck.railway.app")  # Railway's deploy healthcheck
+if ON_VERCEL:
+    ALLOWED_HOSTS.append(".vercel.app")  # production and preview deployment addresses
 
 
 # Application definition
@@ -89,19 +94,21 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-# Database: Postgres, from DATABASE_URL (Railway's Postgres service, or docker-compose's).
-# Connections are kept open for 10 minutes and checked before reuse.
+# Database: Postgres, from DATABASE_URL (Railway's Postgres, Neon on Vercel, or docker-compose).
+# On Railway and locally, connections are kept open for 10 minutes and checked before reuse.
+# On Vercel, Neon's DATABASE_URL goes through its connection pooler and functions can pause
+# between requests, so each request opens a fresh, short-lived connection.
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 if not DATABASE_URL:
     raise ImproperlyConfigured("Set DATABASE_URL, e.g. postgres://pocus:pocus@localhost:5432/pocus")
-CONN_MAX_AGE = int(os.environ.get("DJANGO_CONN_MAX_AGE", "600"))
+CONN_MAX_AGE = int(os.environ.get("DJANGO_CONN_MAX_AGE", "0" if ON_VERCEL else "600"))
 DATABASES = {
     "default": {
         **dj_database_url.parse(
             DATABASE_URL, conn_max_age=CONN_MAX_AGE, conn_health_checks=CONN_MAX_AGE > 0
         ),
-        # Safe behind a transaction-mode pooler (e.g. PgBouncer), should one be added.
+        # Transaction-mode poolers (Neon on Vercel) can't keep a server-side cursor open.
         "DISABLE_SERVER_SIDE_CURSORS": True,
     }
 }

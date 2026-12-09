@@ -9,11 +9,12 @@ makes one read-only request per service and says what works. Nothing needs a red
 - Keys are stored encrypted with a key derived from `DJANGO_SECRET_KEY`. If that secret
   changes, put the old one in `DJANGO_SECRET_KEY_FALLBACKS` or enter the keys again (the
   page says when it can't read them).
-- A key set as a Railway service variable wins; the admin box is then locked.
+- A key set as a Railway or Vercel variable wins; the admin box is then locked.
 - Saved secrets are never shown again, only the last four characters. A blank box keeps the
   saved value; tick **Remove** to clear it.
 - The page lists the Stripe webhook and Twilio addresses to paste into those services.
-- Daily reminders run from a separate Railway cron service (below), not from this page.
+- Daily reminders run from a Railway cron service, or Vercel's cron with `CRON_SECRET`
+  (below), not from this page.
 
 All features use the existing account gate, owner-scoped workspace, serif headings,
 forest-green and bronze palette, and Django admin. No new third-party package is needed.
@@ -51,11 +52,13 @@ to the stored code when an option has been deleted. Archive types to retain thei
    to `https://YOUR_DOMAIN/notifications/sms/`. The webhook validates Twilio's signature before
    changing preferences; STOP/UNSUBSCRIBE variants disable app texting. Re-enabling texting
    in the app does not override Twilio's own blocked-recipient state.
-3. Add a Railway **cron service** (see the README, "Daily reminders"): the same repository,
-   start command `python manage.py send_event_notifications`, cron schedule `0 14 * * *`
-   (14:00 UTC, 8am winter / 9am summer in Chicago). It runs, sends what's due, and exits.
-   (Another scheduler can instead call `GET /notifications/dispatch/` with
-   `Authorization: Bearer $CRON_SECRET`; without `CRON_SECRET` that URL always refuses.)
+3. Schedule the daily run at 14:00 UTC (8am winter / 9am summer in Chicago):
+   - **Railway:** add a cron service (README, "Daily reminders"): the same repository, start
+     command `python manage.py send_event_notifications`, cron schedule `0 14 * * *`. It
+     runs, sends what's due, and exits.
+   - **Vercel:** set a long random `CRON_SECRET`. The included `vercel.json` calls
+     `GET /notifications/dispatch/` daily with `Authorization: Bearer $CRON_SECRET`; without
+     the secret that URL always refuses.
 4. Turn on **Automated email** and/or **Automated SMS** under **Venue settings**. They start
    **off**. Staff can set the number of days ahead for reminders and the post-event delay.
    Customer account preferences are checked again immediately before sending. Texting and
@@ -128,10 +131,10 @@ earlier menus off it; catering orders already placed keep the prices they were p
 a new menu instead. Items can always be added or edited by hand under **Catering items**.
 
 Setup: create an API key at https://platform.claude.com and paste it in Admin → Integrations
-(or set `ANTHROPIC_API_KEY` as a Railway variable). Without it, uploads still save and the
+(or set `ANTHROPIC_API_KEY` as a Railway or Vercel variable). Without it, uploads still save and the
 review screen says AI reading is not set up. Each reading is one request, typically a few cents.
 The upload waits for the answer (usually under a minute; the request gives up after about two
-and a half minutes and retries once, inside the server's five-minute request limit). The menu
+and a half minutes and retries once, inside the five-minute request limit on Railway and Vercel). The menu
 file is sent to Anthropic's API for reading; it is a public-facing document, and no customer
 data is included.
 
@@ -147,8 +150,8 @@ returns. The amount and currency must match the request exactly.
    the owner's identity, and the payout bank account. Until Stripe activates the account, only
    test mode works.
 2. **Keys.** Dashboard → Developers → API keys. Copy the secret key (`sk_test_...` first,
-   `sk_live_...` after activation) into Admin → Integrations (or a Railway variable,
-   `STRIPE_SECRET_KEY`). The publishable key is not needed.
+   `sk_live_...` after activation) into Admin → Integrations (or a Railway or Vercel
+   variable, `STRIPE_SECRET_KEY`). The publishable key is not needed.
 3. **Webhook.** Developers → Webhooks → Add endpoint:
    - URL: `https://YOUR_DOMAIN/payments/stripe/webhook/`
    - Events: `checkout.session.completed` and `checkout.session.async_payment_succeeded`

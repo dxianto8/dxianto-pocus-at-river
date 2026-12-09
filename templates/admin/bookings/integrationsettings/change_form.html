@@ -21,7 +21,7 @@
 
 {% block form_top %}
 <div class="integrations">
-  <p>Paste each key as you get it, then save. Keys are stored encrypted and take effect right away; no redeploy needed. A key also set in Railway's service variables wins over the one here.</p>
+  <p>Paste each key as you get it, then save. Keys are stored encrypted and take effect right away; no redeploy needed. A key also set as a Railway or Vercel variable wins over the one here.</p>
   {% if unreadable %}<p class="is-bad">Some saved keys could not be read because the site's secret key changed. Enter them again.</p>{% endif %}
 
   <h2>Status</h2>
@@ -53,7 +53,7 @@
     <dt>Twilio, “A message comes in”</dt>
     <dd><code>{{ twilio_webhook }}</code> (HTTP POST), so people can reply STOP.</dd>
     <dt>Daily reminders</dt>
-    <dd>Sent by a separate Railway cron service that runs <code>python manage.py send_event_notifications</code> once a day (see the README). Also switch on automated email or texts in Venue settings.</dd>
+    <dd>On Railway, a separate cron service runs <code>python manage.py send_event_notifications</code> once a day; on Vercel, <code>vercel.json</code> calls it daily using the <code>CRON_SECRET</code> variable (see the README). Also switch on automated email or texts in Venue settings.</dd>
   </dl>
 </div>
 {% endblock %}
