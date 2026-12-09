@@ -108,7 +108,7 @@ docker compose run --rm web ruff check .
 - **Calendar rules:** past dates, the 24-month limit, and which states visitors see.
 - **Form checks** and the spam trap.
 - **Double-booking protection.**
-- **Vercel deploy settings,** the migration build step, and creating the first admin login.
+- **Railway deploy settings,** the start script (migrations, then the server), and creating the first admin login.
 - **Admin actions:** confirm, decline, cancel, block and unblock (full day or one half).
 - **Half days:** AM and PM sharing a date, every overlap refused by the database,
   calendar states, times fitting the half, and moving a request between halves.
@@ -156,7 +156,7 @@ docker compose run --rm web ruff check .
 
 ## Packages, venue settings, and accounts
 
-Deployments run migrations through `scripts/vercel_build.py`. For an existing
+Deployments run migrations through `scripts/start.py`. For an existing
 local checkout, run `docker compose exec web python manage.py migrate`.
 Migrations add account ownership and optional packages to existing bookings without
 assigning historical requests to any user. They also create three configurable
@@ -203,28 +203,21 @@ tests/        pytest tests; tests/e2e/ are the browser tests
 docs/         design specs
 ```
 
-## Deploy on Vercel (with Neon Postgres)
+## Deploy on Railway
 
-Vercel runs Django directly. It finds `manage.py`, installs the dependencies listed in
-`pyproject.toml`, and serves the CSS and images from its CDN. The database is Neon
-(hosted PostgreSQL), added from Vercel's **Storage** tab.
+Railway builds the `Dockerfile` and runs it. Each start applies any new database
+migrations, creates your first admin login (once), then serves the site with gunicorn
+(`scripts/start.py`). The database is Railway's PostgreSQL.
 
-1. **Import the project.** In Vercel, choose **Add New → Project** and import
-   `dxianto8/dxianto-pocus-at-river`. Vercel detects Django.
-   The first deployment fails because there's no database yet. That's expected.
-2. **Add the database.** Open the project's **Storage** tab and choose
-   **Create Database → Neon**.
-   - **Region:** AWS US East (N. Virginia), the same area where Vercel runs the site by default.
-   - **Environments:** connect it to all of them.
-   - **Preview branching:** turn it on if offered. Each preview deployment then
-     gets its own copy of the database.
-
-   This fills in `DATABASE_URL` and `DATABASE_URL_UNPOOLED` for you.
-3. **Add your settings.** Under **Settings → Environment Variables**, add these
-   four, each for all environments:
+1. **Create the project.** In Railway, choose **New Project → Deploy from GitHub repo**
+   and pick this repository. Railway finds the `Dockerfile`. The first deploy fails
+   because there's no database yet. That's expected.
+2. **Add the database.** In the project, choose **Create → Database → PostgreSQL**.
+3. **Add your settings.** Open the web service → **Variables** and add:
 
    | Variable                    | Value |
    | --------------------------- | ----- |
+   | `DATABASE_URL`              | `${{Postgres.DATABASE_URL}}` (Railway links it to the database) |
    | `DJANGO_SECRET_KEY`         | a long random string (see below) |
    | `DJANGO_SUPERUSER_USERNAME` | the username you'll sign in to the admin with |
    | `DJANGO_SUPERUSER_PASSWORD` | your admin password (at least 8 characters, not too common) |
@@ -237,48 +230,71 @@ Vercel runs Django directly. It finds `manage.py`, installs the dependencies lis
    ```
 
    If `python3` isn't installed, `openssl rand -base64 48` works too.
+4. **Give it an address.** Web service → **Settings → Networking → Generate Domain**.
+   The site allows its `*.up.railway.app` address automatically.
+5. **Turn on the healthcheck.** Web service → **Settings → Deploy → Healthcheck Path**:
+   `/healthz/`. A new version then only goes live once it answers. Keep the service at
+   **one replica**: two copies starting together would both run migrations.
+6. **Deploy.** Saving variables redeploys. Watch **Deployments → View logs**: you should
+   see "Applying database migrations..." and "Created admin login".
+7. **Sign in, then remove the password setting.** Sign in at
+   `https://<your-service>.up.railway.app/admin/`. Once that works, delete
+   `DJANGO_SUPERUSER_PASSWORD` from the variables. The login keeps working; later deploys
+   never change an existing login, so a password you change in the admin stays changed.
 
-4. **Deploy again.** Go to **Deployments**, open the menu on the latest one and
-   choose **Redeploy**. Every deployment runs `scripts/vercel_build.py` before it
-   goes live. It applies any new database migrations and, the first time,
-   creates your admin login from the settings above.
-5. **Sign in, then remove the password setting.** Sign in at
-   `https://<your-project>.vercel.app/admin/`. Once that works, delete
-   `DJANGO_SUPERUSER_PASSWORD` from the Environment Variables. The login keeps
-   working; the password is stored securely in the database. Later deploys never
-   change an existing login, so a password you change in the admin stays changed.
-
-   If a deploy fails with "DJANGO_SUPERUSER_PASSWORD isn't strong enough", the
-   build log says why. Choose a stronger password and redeploy.
+   If the deploy fails with "DJANGO_SUPERUSER_PASSWORD isn't strong enough", the log says
+   why. Choose a stronger password and save again.
+8. **Add service keys.** In the admin, open **Integrations** and paste the keys for Claude,
+   Stripe, Toast, SendGrid and Twilio as you get them (see `docs/venue-services.md`).
 
 To add more people, sign in and use **Users → Add user**. Tick **Staff status**
 so they can sign in, and **Superuser status** if they should be able to do
 everything.
 
+### Daily reminders (cron service)
+
+Reminder emails and texts are sent by a small second service that runs once a day and
+exits:
+
+1. In the project, choose **Create → GitHub Repo** and pick this repository again. Rename
+   it to `reminders`.
+2. **Variables:** add `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and the same
+   `DJANGO_SECRET_KEY` as the web service (it must match, or keys saved in Integrations
+   can't be read).
+3. **Settings → Deploy:** set **Custom Start Command** to
+   `python manage.py send_event_notifications` and **Cron Schedule** to `0 14 * * *`
+   (14:00 UTC: 8am in Chicago in winter, 9am in summer). Leave the healthcheck empty and
+   don't generate a domain.
+4. Turn on **Automated email** and/or **Automated SMS** under **Venue settings** in the admin.
+
 ### Using your own domain
 
 When you're ready to move `pocusatriver.com` off Wix:
 
-1. Add the domain under **Settings → Domains** and follow Vercel's DNS steps.
-2. Add these environment variables, then redeploy:
+1. Web service → **Settings → Networking → Custom Domain**, add `pocusatriver.com` (and
+   `www.pocusatriver.com`), and add the DNS records Railway shows at your domain registrar.
+2. Add these variables:
 
    | Variable                      | Value |
    | ----------------------------- | ----- |
    | `DJANGO_ALLOWED_HOSTS`        | `pocusatriver.com,www.pocusatriver.com` |
    | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://pocusatriver.com,https://www.pocusatriver.com` |
+   | `PUBLIC_SITE_URL`             | `https://pocusatriver.com` |
 
-`*.vercel.app` addresses are always allowed, so you don't need to list them.
+3. Update the Stripe webhook and Twilio addresses to the new domain (the Integrations page
+   lists them).
 
-### How it runs on Vercel
+### How it runs on Railway
 
-- **Connections.** The site connects through Neon's connection pooler and opens a
-  fresh database connection for each request, which suits Vercel's short-lived
-  functions. Migrations use Neon's direct connection instead.
+- **Server.** gunicorn with 2 workers × 4 threads (`WEB_CONCURRENCY` and
+  `GUNICORN_THREADS` change them) and a 5-minute request limit, since reading a long
+  menu with Claude can take a few minutes.
+- **Static files.** Collected into the image at build time and served by WhiteNoise.
+- **Uploaded files** (customer documents, menu files) are stored in the database, so no
+  Railway volume is needed.
 - **Settings.** Every setting is listed in `.env.example`. Keys for Claude, Stripe,
   Toast, SendGrid and Twilio can instead be pasted into **Admin → Integrations**
   (stored encrypted, no redeploy); see `docs/venue-services.md`.
-- **Other hosts.** The `Dockerfile` still works on hosts that run containers
-  (Render, Railway, Fly.io). Set the same environment variables there.
 
 ## Notes
 

@@ -1,6 +1,6 @@
 """
 Create the first admin login from environment variables, so it can be set up from the
-hosting dashboard (e.g. Vercel's Environment Variables) without running commands by hand.
+hosting dashboard (e.g. Railway's service Variables) without running commands by hand.
 
     DJANGO_SUPERUSER_USERNAME   required to do anything
     DJANGO_SUPERUSER_PASSWORD   required to create the login; delete it once the login exists

@@ -2,7 +2,7 @@
 Keys and settings for outside services, entered either in the admin (Integrations) or as
 deployment environment variables.
 
-An environment variable always wins, so a key set in Vercel can't be overridden from the
+An environment variable always wins, so a key set in Railway can't be overridden from the
 admin. Keys entered in the admin are stored encrypted with a key derived from
 DJANGO_SECRET_KEY (old keys in DJANGO_SECRET_KEY_FALLBACKS still decrypt). If the secret key
 changes without a fallback, saved keys can't be read and simply count as not set: enter them

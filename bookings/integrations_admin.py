@@ -27,7 +27,7 @@ def build_form(saved: dict[str, str]) -> type[forms.ModelForm]:
         locked = bool(integrations.from_environment(key.name))
         notes = [key.help] if key.help else []
         if locked:
-            notes.insert(0, "Set in the deployment environment (Vercel), which takes priority.")
+            notes.insert(0, "Set as a Railway service variable, which takes priority.")
         if key.secret:
             if key.name in saved and not locked:
                 masked = integrations.masked(saved[key.name])
@@ -121,7 +121,6 @@ class IntegrationSettingsAdmin(admin.ModelAdmin):
             "unreadable": bool(integrations.unreadable()),
             "stripe_webhook": request.build_absolute_uri(reverse("stripe_webhook")),
             "twilio_webhook": request.build_absolute_uri(reverse("sms_opt_out")),
-            "cron_ready": _cron_ready(),
             "check_url": reverse("admin:bookings_integrationsettings_check"),
             "results": request.session.pop("integration_results", None),
             **(extra_context or {}),
@@ -169,9 +168,3 @@ class IntegrationSettingsAdmin(admin.ModelAdmin):
             ),
             *super().get_urls(),
         ]
-
-
-def _cron_ready() -> bool:
-    from django.conf import settings
-
-    return bool(settings.CRON_SECRET)

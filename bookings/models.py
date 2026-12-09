@@ -669,7 +669,7 @@ class MenuUpload(models.Model):
         FAILED = "failed", "Could not be read"
         PUBLISHED = "published", "On the catering menu"
 
-    MAX_BYTES = 4 * 1024 * 1024  # Vercel accepts request bodies up to 4.5 MB
+    MAX_BYTES = 4 * 1024 * 1024  # keeps each image under Claude's 5 MB limit
     ALLOWED_TYPES = {
         ".pdf": "application/pdf",
         ".jpg": "image/jpeg",

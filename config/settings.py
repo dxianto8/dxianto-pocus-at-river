@@ -30,13 +30,18 @@ if not SECRET_KEY:
         raise ImproperlyConfigured("Set DJANGO_SECRET_KEY (or DJANGO_DEBUG=true for local work).")
     SECRET_KEY = "local-development-only-not-secret"
 
-# Vercel sets VERCEL=1 during builds and at runtime.
-ON_VERCEL = bool(os.environ.get("VERCEL"))
+# Railway sets RAILWAY_ENVIRONMENT_NAME on every service, and RAILWAY_PUBLIC_DOMAIN (e.g.
+# pocus.up.railway.app) once the service has a generated domain.
+ON_RAILWAY = bool(os.environ.get("RAILWAY_ENVIRONMENT_NAME"))
+RAILWAY_PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
-if ON_VERCEL:
-    ALLOWED_HOSTS.append(".vercel.app")  # production and preview deployment addresses
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+if RAILWAY_PUBLIC_DOMAIN:
+    ALLOWED_HOSTS.append(RAILWAY_PUBLIC_DOMAIN)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RAILWAY_PUBLIC_DOMAIN}")
+if ON_RAILWAY:
+    ALLOWED_HOSTS.append("healthcheck.railway.app")  # Railway's deploy healthcheck
 
 
 # Application definition
@@ -84,23 +89,19 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-# Database: Postgres, from DATABASE_URL (Neon on Vercel, or the docker-compose service).
-#
-# On Vercel, Neon's DATABASE_URL goes through its connection pooler (PgBouncer in transaction
-# mode), and function instances can be paused between requests, so each request opens a fresh,
-# short-lived connection. Elsewhere connections are kept open for 10 minutes.
+# Database: Postgres, from DATABASE_URL (Railway's Postgres service, or docker-compose's).
+# Connections are kept open for 10 minutes and checked before reuse.
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 if not DATABASE_URL:
     raise ImproperlyConfigured("Set DATABASE_URL, e.g. postgres://pocus:pocus@localhost:5432/pocus")
-CONN_MAX_AGE = int(os.environ.get("DJANGO_CONN_MAX_AGE", "0" if ON_VERCEL else "600"))
+CONN_MAX_AGE = int(os.environ.get("DJANGO_CONN_MAX_AGE", "600"))
 DATABASES = {
     "default": {
         **dj_database_url.parse(
             DATABASE_URL, conn_max_age=CONN_MAX_AGE, conn_health_checks=CONN_MAX_AGE > 0
         ),
-        # Transaction-mode poolers can't keep a server-side cursor open across queries.
-        # (Django already turns off psycopg's prepared statements for the same reason.)
+        # Safe behind a transaction-mode pooler (e.g. PgBouncer), should one be added.
         "DISABLE_SERVER_SIDE_CURSORS": True,
     }
 }
@@ -146,6 +147,7 @@ STORAGES = {
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
+    SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]  # Railway's healthcheck uses plain HTTP
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30

@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.http import HttpResponse
 from django.urls import include, path
 from django.views.generic import TemplateView
 
@@ -15,7 +16,14 @@ admin.site.site_header = "Pocus at River admin"
 admin.site.site_title = "Pocus at River admin"
 admin.site.index_title = "Events, packages, and venue settings"
 
+
+def healthz(request):
+    """Railway's deploy healthcheck: the app is up and can answer."""
+    return HttpResponse("ok", content_type="text/plain")
+
+
 urlpatterns = [
+    path("healthz/", healthz, name="healthz"),
     path("notifications/dispatch/", notifications.cron_dispatch, name="notification_dispatch"),
     path("notifications/sms/", notifications.sms_opt_out, name="sms_opt_out"),
     path("walkthroughs/", offering_views.walkthroughs, name="walkthroughs"),

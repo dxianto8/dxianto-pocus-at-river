@@ -9,12 +9,11 @@ makes one read-only request per service and says what works. Nothing needs a red
 - Keys are stored encrypted with a key derived from `DJANGO_SECRET_KEY`. If that secret
   changes, put the old one in `DJANGO_SECRET_KEY_FALLBACKS` or enter the keys again (the
   page says when it can't read them).
-- A key set as a Vercel environment variable wins; the admin box is then locked.
+- A key set as a Railway service variable wins; the admin box is then locked.
 - Saved secrets are never shown again, only the last four characters. A blank box keeps the
   saved value; tick **Remove** to clear it.
 - The page lists the Stripe webhook and Twilio addresses to paste into those services.
-- `CRON_SECRET` (daily reminders) must stay a Vercel environment variable, because Vercel
-  sends it with the scheduled run.
+- Daily reminders run from a separate Railway cron service (below), not from this page.
 
 All features use the existing account gate, owner-scoped workspace, serif headings,
 forest-green and bronze palette, and Django admin. No new third-party package is needed.
@@ -42,7 +41,7 @@ to the stored code when an option has been deleted. Archive types to retain thei
 
 ## Email, texts, and scheduling
 
-1. In the deployment environment set `SENDGRID_API_KEY`, `DEFAULT_FROM_EMAIL` (a verified
+1. In Admin → Integrations (or as Railway variables) set `SENDGRID_API_KEY`, `DEFAULT_FROM_EMAIL` (a verified
    SendGrid sender), and `PUBLIC_SITE_URL` (the full HTTPS origin used by customers).
    When the API key is present, the SendGrid backend sends both transactional emails and
    password resets. Without it, the existing SMTP settings remain available. Development
@@ -52,10 +51,11 @@ to the stored code when an option has been deleted. Archive types to retain thei
    to `https://YOUR_DOMAIN/notifications/sms/`. The webhook validates Twilio's signature before
    changing preferences; STOP/UNSUBSCRIBE variants disable app texting. Re-enabling texting
    in the app does not override Twilio's own blocked-recipient state.
-3. Set a long random `CRON_SECRET` in Vercel. The included `vercel.json` schedules one daily
-   authenticated GET to `/notifications/dispatch/` at 14:00 UTC (8am winter / 9am summer in
-   Chicago). Requests without the correct bearer token are rejected, including when no secret
-   is configured. No keys or secrets belong in Git or Admin.
+3. Add a Railway **cron service** (see the README, "Daily reminders"): the same repository,
+   start command `python manage.py send_event_notifications`, cron schedule `0 14 * * *`
+   (14:00 UTC, 8am winter / 9am summer in Chicago). It runs, sends what's due, and exits.
+   (Another scheduler can instead call `GET /notifications/dispatch/` with
+   `Authorization: Bearer $CRON_SECRET`; without `CRON_SECRET` that URL always refuses.)
 4. Turn on **Automated email** and/or **Automated SMS** under **Venue settings**. They start
    **off**. Staff can set the number of days ahead for reminders and the post-event delay.
    Customer account preferences are checked again immediately before sending. Texting and
@@ -70,8 +70,7 @@ to the stored code when an option has been deleted. Archive types to retain thei
    automatically risking a duplicate. Each invocation has a short delivery budget and processes
    at most 100 due messages; monitor the queue if increasing volume.
 
-For a container host, run `python manage.py send_event_notifications` from a trusted scheduled
-job instead of Vercel cron. The same command can be run more often if needed. Schedule times
+The same command can be run more often if needed. Schedule times
 are local 8am on the configured day; actual delivery follows the scheduler's cadence. If it is
 not configured, reminders do not run. No live provider credentials or production settings were
 changed by this implementation, and no live text/email was sent as part of verification.
@@ -128,11 +127,11 @@ earlier menus off it; catering orders already placed keep the prices they were p
 **Read again with AI** replaces the drafts. A live menu is not read again: upload a new file as
 a new menu instead. Items can always be added or edited by hand under **Catering items**.
 
-Setup: create an API key at https://platform.claude.com and add it in Vercel as
-`ANTHROPIC_API_KEY` (all environments), then redeploy. Without it, uploads still save and the
+Setup: create an API key at https://platform.claude.com and paste it in Admin → Integrations
+(or set `ANTHROPIC_API_KEY` as a Railway variable). Without it, uploads still save and the
 review screen says AI reading is not set up. Each reading is one request, typically a few cents.
 The upload waits for the answer (usually under a minute; the request gives up after about two
-and a half minutes and retries once, to stay inside Vercel's function time limit). The menu
+and a half minutes and retries once, inside the server's five-minute request limit). The menu
 file is sent to Anthropic's API for reading; it is a public-facing document, and no customer
 data is included.
 
@@ -148,15 +147,16 @@ returns. The amount and currency must match the request exactly.
    the owner's identity, and the payout bank account. Until Stripe activates the account, only
    test mode works.
 2. **Keys.** Dashboard → Developers → API keys. Copy the secret key (`sk_test_...` first,
-   `sk_live_...` after activation) into Vercel → Settings → Environment Variables as
-   `STRIPE_SECRET_KEY`. The publishable key is not needed.
+   `sk_live_...` after activation) into Admin → Integrations (or a Railway variable,
+   `STRIPE_SECRET_KEY`). The publishable key is not needed.
 3. **Webhook.** Developers → Webhooks → Add endpoint:
    - URL: `https://YOUR_DOMAIN/payments/stripe/webhook/`
    - Events: `checkout.session.completed` and `checkout.session.async_payment_succeeded`
-   - Copy the endpoint's signing secret (`whsec_...`) into Vercel as `STRIPE_WEBHOOK_SECRET`.
+   - Copy the endpoint's signing secret (`whsec_...`) into Admin → Integrations
+     (`STRIPE_WEBHOOK_SECRET`).
    Test mode and live mode have separate endpoints and secrets; set the pair that matches the
    key in use.
-4. **Redeploy** so the new variables load. Set `PUBLIC_SITE_URL` to the site's HTTPS address so
+4. Set `PUBLIC_SITE_URL` to the site's HTTPS address so
    emailed pay links point at it.
 5. **Try it in test mode.** In the admin, open an event, add a row under **Payments** (for
    example Deposit, 1.00), save, open the emailed link, and pay with Stripe's test card

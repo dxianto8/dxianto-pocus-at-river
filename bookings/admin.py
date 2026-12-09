@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from datetime import date
 
 from django import forms
-from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, models, transaction
@@ -606,10 +605,9 @@ class VenueSettingsAdmin(admin.ModelAdmin):
     def messaging_status(self, obj):
         ready = {row["service"]: row["ready"] for row in integrations.services_status()}
         return format_html(
-            'SendGrid: {} · Twilio: {} · Scheduler token: {} · <a href="{}">Integrations</a>',
+            'SendGrid: {} · Twilio: {} · <a href="{}">Integrations</a>',
             "connected" if ready.get("SendGrid (email)") else "not connected",
             "connected" if ready.get("Twilio (text messages)") else "not connected",
-            "set" if settings.CRON_SECRET else "not set",
             reverse("admin:bookings_integrationsettings_changelist"),
         )
 
