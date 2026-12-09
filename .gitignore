@@ -18,6 +18,4 @@ __pycache__/
 # OS
 .DS_Store
 
-# Vercel
-.vercel
 .env.local

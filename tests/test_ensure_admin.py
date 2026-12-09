@@ -88,16 +88,36 @@ def test_email_is_optional(admin_env, capsys):
     assert get_user_model().objects.get(username="owner").email == ""
 
 
-def test_vercel_build_migrates_then_ensures_the_admin(monkeypatch):
-    spec = importlib.util.spec_from_file_location("vercel_build", ROOT / "scripts/vercel_build.py")
-    build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build)
+def load_start():
+    spec = importlib.util.spec_from_file_location("start", ROOT / "scripts/start.py")
+    start = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(start)
+    return start
 
-    calls = []
-    monkeypatch.setattr(build.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw["env"])))
-    monkeypatch.setenv("DATABASE_URL", "postgres://pooled")
-    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgres://direct")
-    build.main()
 
-    assert [cmd[2:] for cmd, _ in calls] == [["migrate", "--noinput"], ["ensure_admin"]]
-    assert all(env["DATABASE_URL"] == "postgres://direct" for _, env in calls)
+def test_start_migrates_ensures_the_admin_then_serves(monkeypatch):
+    start = load_start()
+    calls, served = [], []
+    monkeypatch.setattr(start.subprocess, "run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr(start.os, "execvp", lambda file, args: served.append(args))
+    monkeypatch.setattr(start.os, "chdir", lambda path: None)
+    monkeypatch.setenv("PORT", "4321")
+    start.main()
+
+    assert [cmd[2:] for cmd in calls] == [["migrate", "--noinput"], ["ensure_admin"]]
+    command = served[0]
+    assert command[:2] == ["gunicorn", "config.wsgi"]
+    assert "0.0.0.0:4321" in command
+    assert command[command.index("--timeout") + 1] == "300"
+
+
+def test_a_failed_migration_stops_the_start(monkeypatch):
+    start = load_start()
+
+    def fail(cmd, **kw):
+        raise start.subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(start.subprocess, "run", fail)
+    monkeypatch.setattr(start.os, "execvp", lambda *a: pytest.fail("server started"))
+    with pytest.raises(start.subprocess.CalledProcessError):
+        start.main()

@@ -23,5 +23,6 @@ RUN DJANGO_SECRET_KEY=build-only DATABASE_URL=postgres://build@localhost/build \
 
 EXPOSE 8000
 
-# Apply any new migrations, then serve. Hosts like Render set $PORT.
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn config.wsgi --bind 0.0.0.0:${PORT:-8000} --workers 3 --access-logfile -"]
+# Apply any new migrations, create the first admin login if set up, then serve on $PORT
+# (Railway sets it). A Railway cron service overrides this with its own start command.
+CMD ["python", "scripts/start.py"]

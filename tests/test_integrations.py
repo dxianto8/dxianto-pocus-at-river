@@ -44,8 +44,8 @@ def test_values_are_encrypted_at_rest_and_read_back():
 
 def test_environment_wins_over_the_admin(monkeypatch):
     integrations.store({"ANTHROPIC_API_KEY": "sk-ant-from-admin"})
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-from-vercel")
-    assert integrations.get("ANTHROPIC_API_KEY") == "sk-ant-from-vercel"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-from-railway")
+    assert integrations.get("ANTHROPIC_API_KEY") == "sk-ant-from-railway"
     assert integrations.source("ANTHROPIC_API_KEY") == "environment"
 
 
@@ -100,9 +100,9 @@ def test_a_blank_box_keeps_a_saved_secret_and_remove_clears_it(admin_client):
 
 
 def test_values_set_in_the_environment_are_locked_in_the_form(admin_client, monkeypatch):
-    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_from_vercel99")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_from_railway9")
     page = admin_client.get(PAGE).content.decode()
-    assert "Set in the deployment environment" in page
+    assert "Set as a Railway service variable" in page
     admin_client.post(PAGE, form_data(STRIPE_SECRET_KEY="sk_test_ignored"))
     assert "STRIPE_SECRET_KEY" not in integrations.saved()
 

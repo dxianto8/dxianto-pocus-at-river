@@ -26,7 +26,8 @@ MODEL = "claude-opus-5-5"
 # Transcription needs care, not long reasoning; low effort keeps an admin upload well inside
 # a serverless function's time limit.
 EFFORT = "low"
-# One attempt plus one SDK retry (429s, 5xx, timeouts) stays under Vercel's 300-second cap.
+# One attempt plus one SDK retry (429s, 5xx, timeouts) stays under gunicorn's 300-second
+# timeout (scripts/start.py).
 TIMEOUT_SECONDS = 140
 MAX_RETRIES = 1
 

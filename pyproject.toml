@@ -3,7 +3,7 @@ name = "pocus-at-river"
 version = "0.3.0"
 description = "Website and booking system for Pocus at River, Aurora IL"
 requires-python = ">=3.13"
-# Vercel installs these. Docker installs requirements.txt; a test keeps the two lists identical.
+# Docker (and so Railway) installs requirements.txt; a test keeps the two lists identical.
 dependencies = [
   "anthropic==2.10.0",
   "cryptography==51.0.0",
@@ -14,11 +14,6 @@ dependencies = [
   "stripe==17.1.0",
   "whitenoise==6.12.0",
 ]
-
-# Vercel: runs after dependencies are installed, before the new version goes live.
-# (Vercel runs collectstatic itself.)
-[tool.vercel.scripts]
-build = "python scripts/vercel_build.py"
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
